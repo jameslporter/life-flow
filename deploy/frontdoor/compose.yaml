@@ -1,0 +1,43 @@
+# The front door for every app on this machine: one Cloudflare Tunnel and one Caddy.
+# The tunnel brings in each app's hostname from the internet, and Caddy sends it to that
+# app's container by name over the shared "frontdoor" network. Nothing is published on
+# the host and nothing is opened on the router.
+#
+# Copy this folder somewhere of its own (for example /srv/frontdoor), add the tunnel
+# token to .env (see .env.example), then:
+#   docker compose up -d
+# To add an app: join its web container to the frontdoor network with an alias, add a
+# site block to Caddyfile, route its hostname in the tunnel, and reload Caddy:
+#   docker compose exec caddy caddy reload --config /etc/caddy/Caddyfile
+# See docs/sync-and-sign-in.md in the MindAll repo.
+name: frontdoor
+
+services:
+  caddy:
+    image: caddy:2.10-alpine
+    restart: unless-stopped
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    networks:
+      - frontdoor
+
+  cloudflared:
+    image: cloudflare/cloudflared:latest
+    restart: unless-stopped
+    command: tunnel --no-autoupdate run
+    environment:
+      TUNNEL_TOKEN: ${TUNNEL_TOKEN:?Set TUNNEL_TOKEN in .env}
+    depends_on:
+      - caddy
+    networks:
+      - frontdoor
+
+volumes:
+  caddy_data:
+  caddy_config:
+
+networks:
+  frontdoor:
+    name: frontdoor

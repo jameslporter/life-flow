@@ -45,3 +45,7 @@ yarn-error.*
 # EAS submit credentials
 google-service-account*.json
 *.p8
+
+# Docker settings with secrets
+server.env
+deploy/frontdoor/.env

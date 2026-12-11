@@ -1,0 +1,48 @@
+# Caddy inside MindAll's web container (Dockerfile.web). It serves the static web app
+# and passes sign-in, sync and the app-link files to the server container. HTTPS is
+# handled in front of it, by the shared front door (deploy/frontdoor).
+{
+	admin off
+	auto_https off
+}
+
+:80 {
+	encode zstd gzip
+
+	header {
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "strict-origin-when-cross-origin"
+	}
+
+	@server path /api/* /sync/* /.well-known/apple-app-site-association /.well-known/assetlinks.json /healthz
+	handle @server {
+		reverse_proxy server:8048
+	}
+
+	handle {
+		root * /srv/mindall
+
+		# Bundles and assets have a content hash in their names, so they never change.
+		# HTML, the favicon and everything else is checked on every load.
+		@hashed path /_expo/static/* /assets/*
+		header @hashed Cache-Control "public, max-age=31536000, immutable"
+		@unhashed not path /_expo/static/* /assets/*
+		header @unhashed Cache-Control "no-cache"
+
+		# Expo Router exports one HTML file per route: /tasks -> tasks.html.
+		# /task/<id> has a single page for every id, task/[id].html (task/new.html is its own).
+		@taskDetail {
+			path_regexp ^/task/[^/]+$
+			not file {path}.html
+		}
+		rewrite @taskDetail /task/[id].html
+		try_files {path} {path}.html {path}/index.html
+		file_server
+	}
+
+	handle_errors 404 {
+		root * /srv/mindall
+		rewrite * /+not-found.html
+		file_server
+	}
+}

@@ -2,10 +2,10 @@
 
 Signing in is optional. Someone who signs in gets the same task list on every phone and browser they sign in on. Sign-in is by email: the app asks for an address, the server emails a link, and tapping the link signs that device in. There are no passwords.
 
-Everything runs on the Linux desktop that already serves the web app:
+It runs in Docker on the Linux desktop, next to the web app ([self-hosting.md](self-hosting.md) sets up Docker and the front door):
 
-- **`server/`** is one small Node process. It runs [Better Auth](https://www.better-auth.com) (open source, MIT) with its magic-link plugin for sign-in, and TinyBase's WebSocket sync server for the task lists. It keeps two SQLite files: `auth.db` (accounts and sessions) and `sync.db` (everyone's lists).
-- **Caddy** serves the web app as before and passes `/api/*`, `/sync/*` and the two files under `/.well-known/` to the server on `127.0.0.1:8048`. The web app, the sign-in API and sync share one address, so there is no cross-site setup.
+- **`server/`** is one small Node process in its own container. It runs [Better Auth](https://www.better-auth.com) (open source, MIT) with its magic-link plugin for sign-in, and TinyBase's WebSocket sync server for the task lists. It keeps two SQLite files in the `mindall_data` Docker volume: `auth.db` (accounts and sessions) and `sync.db` (everyone's lists).
+- **The web container's Caddy** serves the web app and passes `/api/*`, `/sync/*` and the two files under `/.well-known/` to the server container. The web app, the sign-in API and sync share one address, so there is no cross-site setup.
 - **[Resend](https://resend.com)** delivers the sign-in emails, through its API and official Node library.
 
 Until `extra.syncEnabled` in `app.json` is `true`, the app hides sign-in everywhere and works as before.
@@ -20,9 +20,7 @@ MindAll uses the domain `mindall.app`:
 | `mail.mindall.app` | Resend's sending domain for the sign-in emails (step 2). It only needs DNS records, no server. |
 | `mindall.app` | Free for a landing page later, or a redirect to the web app. |
 
-These are already set in `app.json` (`extra.serverUrl`, `ios.associatedDomains`, `android.intentFilters`) and in `server/.env.example` (`PUBLIC_URL`).
-
-Point `app.mindall.app` at the desktop with a Cloudflare Tunnel: move the domain's DNS to Cloudflare (a free account works), install `cloudflared`, create a tunnel and route `app.mindall.app` to `http://localhost:8080` (see [Running several apps on the desktop](#running-several-apps-on-the-desktop)). `.app` domains only work over HTTPS, which the tunnel provides.
+These are already set in `app.json` (`extra.serverUrl`, `ios.associatedDomains`, `android.intentFilters`), in `server/.env.example` (`PUBLIC_URL`) and in the front door's `Caddyfile`. The Cloudflare Tunnel in [self-hosting.md](self-hosting.md) brings `app.mindall.app` to the desktop. `.app` domains only work over HTTPS, which Cloudflare provides.
 
 Sign-in stays hidden until `extra.syncEnabled` in `app.json` is `true`. Turn it on once the server is running (step 4), so no build offers sign-in before it works.
 
@@ -32,48 +30,34 @@ The server sends each sign-in email through Resend's API. Resend's free plan cov
 
 1. **Make an account** at resend.com.
 2. **Add a sending domain.** Use a subdomain of your domain, `mail.mindall.app`, as Resend recommends: it keeps the sign-in emails' reputation separate from any other mail on the domain. Resend shows a few DNS records (DKIM, and SPF for the subdomain). Add them at your DNS provider and wait for Resend to show the domain as verified. Adding a DMARC record is optional and helps the emails reach inboxes.
-3. **Make an API key** under API Keys with **Sending access** only, limited to that domain. Resend shows it once, so put it straight into `RESEND_API_KEY` in `/etc/life-flow/server.env` (step 3).
+3. **Make an API key** under API Keys with **Sending access** only, limited to that domain. Resend shows it once, so put it straight into `RESEND_API_KEY` in `server.env` (step 3).
 4. **Set `MAIL_FROM`** to an address on that domain, such as `Life flow <sign-in@mail.mindall.app>`. It doesn't need a mailbox.
 
-Until the domain is verified, Resend refuses the emails. The app then says the email couldn't be sent, and the server's log (`journalctl -u life-flow-server`) shows Resend's reason.
+Until the domain is verified, Resend refuses the emails. The app then says the email couldn't be sent, and the server's log (`docker compose logs server`) shows Resend's reason.
 
 Resend's Node library is the only code that knows about the email service (`server/src/mail.ts`). Moving to another service means changing that one function to call its library.
 
-## 3. Install the server
+## 3. Fill in the server's settings
 
-On the desktop, in the checkout of this repo (with mise, or Node 22.18 or newer and bun):
+The server reads its settings from `server.env` in the repo checkout on the desktop. Git ignores that file, so the secrets stay on the machine:
 
 ```bash
-# Settings and secrets, readable only by root. systemd reads the file before starting the server.
-sudo mkdir -p /etc/life-flow
-sudo install -m 600 server/.env.example /etc/life-flow/server.env
-sudoedit /etc/life-flow/server.env      # PUBLIC_URL, BETTER_AUTH_SECRET, RESEND_API_KEY, MAIL_FROM, ...
-openssl rand -base64 32                 # a value for BETTER_AUTH_SECRET
-
-# Code, packages and a copy of Node in /srv/life-flow-server
-./scripts/update-server.sh
-
-# The service: its own user that exists only while it runs, data in /var/lib/life-flow
-sudo cp deploy/life-flow-server.service /etc/systemd/system/
-sudo systemctl daemon-reload
-sudo systemctl enable --now life-flow-server
-journalctl -u life-flow-server -f
+cp server/.env.example server.env
+chmod 600 server.env
+openssl rand -base64 32     # a value for BETTER_AUTH_SECRET
+nano server.env             # BETTER_AUTH_SECRET, RESEND_API_KEY, MAIL_FROM; PUBLIC_URL is already app.mindall.app
 ```
 
-With Cloudflare Tunnel, set `CLIENT_IP_HEADERS=cf-connecting-ip` so the limit on sign-in emails (5 a minute from one address) applies per visitor rather than to everyone at once.
-
-Then use the updated [`deploy/Caddyfile.example`](../deploy/Caddyfile.example) in `/etc/caddy/Caddyfile` and reload Caddy. Check from outside your home network:
+`CLIENT_IP_HEADERS=cf-connecting-ip` is already set: the visitor's address comes from Cloudflare, so the limit on sign-in emails (5 a minute from one address) applies per visitor rather than to everyone at once. Then start or update MindAll with `./scripts/update-docker.sh` ([self-hosting.md](self-hosting.md)) and check from outside your home network:
 
 ```bash
 curl https://app.mindall.app/healthz                      # ok
 curl https://app.mindall.app/.well-known/assetlinks.json  # [] until step 5
 ```
 
-To update later: `git pull`, then `./scripts/update-server.sh` (it restarts the service) and `./scripts/update-web.sh`.
-
 ## 4. Turn on sign-in and try it on the web
 
-Set `extra.syncEnabled` to `true` in `app.json`, then run `./scripts/update-web.sh` so the web app at `https://app.mindall.app` shows sign-in. Open it, tap **Sign in to sync your tasks across your devices**, enter your email and open the link from the email. The link opens `/auth/verify` on the site, which signs that browser in. The tasks that were already in that browser are added to the account.
+Set `extra.syncEnabled` to `true` in `app.json`, then run `./scripts/update-docker.sh` so the web app at `https://app.mindall.app` shows sign-in. Open it, tap **Sign in to sync your tasks across your devices**, enter your email and open the link from the email. The link opens `/auth/verify` on the site, which signs that browser in. The tasks that were already in that browser are added to the account.
 
 To test on your own machine without sending email, set `MAIL_TRANSPORT=log` and the server prints each link to its log instead.
 
@@ -84,7 +68,7 @@ On a phone, the link in the email should open the app rather than the browser. T
 - **`APPLE_TEAM_ID`**: in your Apple Developer account, Membership details.
 - **`ANDROID_CERT_SHA256`**: the app signing key's SHA-256 fingerprint, in Google Play Console under Test and release → App integrity → App signing. Builds installed outside the Play Store are signed with the upload key instead; `bunx eas-cli credentials -p android` shows it. Put both in, separated by a comma.
 
-Restart the server after changing them (`sudo systemctl restart life-flow-server`).
+Restart the server after changing them (`docker compose up -d server`).
 
 iOS also needs the Associated Domains capability on the app id. EAS Build turns it on for you when it sees `associatedDomains` in `app.json`.
 
@@ -105,17 +89,23 @@ The app now collects an email address and stores tasks on your server for people
 
 ## 8. Backups
 
-Everything is in `/var/lib/life-flow`. Copy the databases with SQLite's own backup so the copy is consistent while the server runs, then back up the copies, for example with restic:
+Accounts and lists live in the `mindall_data` Docker volume. `scripts/backup-docker.sh` copies both databases out of the running server with SQLite's own backup, so each copy is consistent, into `/var/backups/mindall`. Back that folder up off the machine, for example with restic, keeping 30 days to match the privacy policy:
 
 ```bash
-sudo mkdir -p /var/backups/life-flow
-for db in auth sync; do
-  sudo sqlite3 /var/lib/life-flow/$db.db ".backup /var/backups/life-flow/$db.db"
-done
-# then: restic backup /var/backups/life-flow, keeping 30 days (restic forget --keep-within 30d --prune)
+sudo ./scripts/backup-docker.sh
+restic backup /var/backups/mindall && restic forget --keep-within 30d --prune
 ```
 
-Run it nightly from a systemd timer or root's crontab. `BETTER_AUTH_SECRET` signs sessions: keep a copy of `/etc/life-flow/server.env` somewhere safe too, or everyone has to sign in again after a restore.
+Run both nightly from root's crontab or a systemd timer. `BETTER_AUTH_SECRET` signs sessions, so keep a copy of `server.env` somewhere safe too, or everyone has to sign in again after a restore.
+
+To restore, stop the server, copy the two files back into the volume and start it again:
+
+```bash
+docker compose stop server
+docker compose cp /var/backups/mindall/auth.db server:/data/auth.db
+docker compose cp /var/backups/mindall/sync.db server:/data/sync.db
+docker compose start server
+```
 
 ## How it behaves
 
@@ -126,15 +116,3 @@ Run it nightly from a systemd timer or root's crontab. `BETTER_AUTH_SECRET` sign
 - **Deleting the account** (Account and sync → Delete account) removes the account, its sessions and its list from the server at once, and signs out the user's other devices. It asks for a sign-in from the last day; otherwise the app offers a fresh link.
 - **Sessions last 90 days** and renew when the app is used.
 - **Offline** the app works as before and syncs when it's back online.
-
-## Running several apps on the desktop
-
-The same pattern keeps several apps on one machine from getting in each other's way:
-
-- **One way in.** One Cloudflare Tunnel and one Caddy for every app. Each app gets its own hostname (`app.mindall.app`, `otherapp.example.com`); the tunnel sends every hostname to Caddy, and Caddy picks the app by hostname. Nothing is opened on the router.
-- **A port range per app, on 127.0.0.1 only.** Life flow uses 8040–8049 (Caddy's web block on 8080 is the tunnel's entry point). Give the next app 8050–8059, and keep a list in a notes file. Nothing listens on the network except through Caddy.
-- **A systemd service per app**, each with its own user (`DynamicUser=yes` as in `deploy/life-flow-server.service`), so one app can't read another's files and a crash restarts only that app.
-- **The same folders for each app:** code in `/srv/<app>`, data in `/var/lib/<app>`, settings and secrets in `/etc/<app>/`.
-- **Pinned tools per app.** mise reads each repo's `mise.toml`, and the update scripts copy the app's own Node into `/srv/<app>`, so upgrading Node for one app doesn't touch the others.
-- **Docker Compose only when an app needs a database server** such as Postgres or Redis. Bind its ports to `127.0.0.1` too.
-- **An update script per app** (`scripts/update-web.sh`, `scripts/update-server.sh`), and one nightly backup that snapshots each app's SQLite files and runs restic over all of `/var/backups`.
