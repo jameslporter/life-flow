@@ -26,7 +26,7 @@ This app uses native modules (`expo-widgets`, `expo-background-task`, `modules/w
 
 ## Deploy
 
-The web app is a static export served from your own server. It needs HTTPS and two cross-origin isolation headers for expo-sqlite; [docs/self-hosting.md](docs/self-hosting.md) explains them, and `deploy/Caddyfile.example` is a ready Caddy config. `.github/workflows/web.yml` builds the export on every pull request and push to `main`, and can copy it to your server over SSH once its settings are added.
+The web app is a static export served by Caddy on a Linux desktop at home. It needs HTTPS and two cross-origin isolation headers for expo-sqlite. [docs/self-hosting.md](docs/self-hosting.md) walks through the setup, including a tunnel or your own domain for HTTPS, `deploy/Caddyfile.example` is the Caddy config, and `scripts/update-web.sh` builds the site and copies it into place. `.github/workflows/web.yml` checks that the export builds on every pull request and push to `main`.
 
 ## Development builds (CNG)
 

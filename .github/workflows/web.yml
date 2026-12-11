@@ -1,14 +1,6 @@
-# Builds the static web app (dist/) and keeps it as a downloadable artifact on the run.
-# On a push to main it also copies the build to your server over SSH, once the
-# WEB_DEPLOY_* settings below exist. Until then the deploy job is skipped.
-#
-# Repository settings (Settings -> Secrets and variables -> Actions):
-#   Variables: WEB_DEPLOY_HOST         server name or IP
-#              WEB_DEPLOY_USER         SSH user that can write to the web folder
-#              WEB_DEPLOY_PATH         folder Caddy serves, e.g. /srv/life-flow
-#              WEB_DEPLOY_KNOWN_HOSTS  output of `ssh-keyscan <host>`, checked on your side
-#              WEB_DEPLOY_PORT         optional, defaults to 22
-#   Secret:    WEB_DEPLOY_SSH_KEY      private key for that user (a key made just for this)
+# Checks that the static web app (dist/) builds, on every pull request and push to main,
+# and keeps the build as a downloadable "life-flow-web" artifact on the run.
+# The machine that serves the site fetches it itself; nothing here reaches into it.
 # See docs/self-hosting.md.
 name: Web build
 
@@ -42,46 +34,3 @@ jobs:
           path: dist
           include-hidden-files: true
           retention-days: 30
-
-  deploy:
-    needs: build
-    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && vars.WEB_DEPLOY_HOST != ''
-    runs-on: ubuntu-latest
-    concurrency:
-      group: web-deploy
-      cancel-in-progress: false
-    steps:
-      - uses: actions/download-artifact@v4
-        with:
-          name: life-flow-web
-          path: dist
-
-      - name: Set up SSH
-        env:
-          SSH_KEY: ${{ secrets.WEB_DEPLOY_SSH_KEY }}
-          KNOWN_HOSTS: ${{ vars.WEB_DEPLOY_KNOWN_HOSTS }}
-          DEPLOY_USER: ${{ vars.WEB_DEPLOY_USER }}
-          DEPLOY_PATH: ${{ vars.WEB_DEPLOY_PATH }}
-        run: |
-          for name in SSH_KEY KNOWN_HOSTS DEPLOY_USER DEPLOY_PATH; do
-            if [ -z "${!name}" ]; then echo "::error::$name is not set (see the comment at the top of this file)."; exit 1; fi
-          done
-          install -m 700 -d ~/.ssh
-          printf '%s\n' "$SSH_KEY" > ~/.ssh/deploy_key
-          chmod 600 ~/.ssh/deploy_key
-          printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
-
-      # Bundles and assets go first and HTML last, so a page never points at a bundle
-      # that isn't there yet. Nothing is deleted on the server: old hashed bundles stay
-      # until you clear them, so pages already open keep working.
-      - name: Upload to the server
-        env:
-          DEPLOY_HOST: ${{ vars.WEB_DEPLOY_HOST }}
-          DEPLOY_USER: ${{ vars.WEB_DEPLOY_USER }}
-          DEPLOY_PATH: ${{ vars.WEB_DEPLOY_PATH }}
-          DEPLOY_PORT: ${{ vars.WEB_DEPLOY_PORT }}
-        run: |
-          ssh_cmd="ssh -i $HOME/.ssh/deploy_key -p ${DEPLOY_PORT:-22} -o StrictHostKeyChecking=yes"
-          target="$DEPLOY_USER@$DEPLOY_HOST:${DEPLOY_PATH%/}/"
-          rsync -rlz --chmod=D755,F644 -e "$ssh_cmd" --exclude='*.html' dist/ "$target"
-          rsync -rlz --chmod=D755,F644 -e "$ssh_cmd" dist/ "$target"

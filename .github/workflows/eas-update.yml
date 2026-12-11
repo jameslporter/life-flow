@@ -14,6 +14,7 @@ on:
       - 'store-assets/**'
       - '.github/workflows/web.yml'
       - 'deploy/**'
+      - 'scripts/update-web.sh'
   workflow_dispatch:
 
 concurrency:
