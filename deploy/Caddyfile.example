@@ -1,0 +1,49 @@
+# Life flow web app, served by Caddy from the files in `dist/` (bun run export:web).
+# Copy this block into your Caddy config, then replace:
+#   life-flow.example.com  with the domain or subdomain you serve it on
+#   /srv/life-flow         with the folder you upload dist/ into
+# Caddy gets the HTTPS certificate itself. See docs/self-hosting.md.
+
+life-flow.example.com {
+	root * /srv/life-flow
+	encode zstd gzip
+
+	# Cross-origin isolation, so expo-sqlite on the web can use SharedArrayBuffer.
+	# require-corp works in every current browser (Safari has no "credentialless").
+	# The app loads nothing from other sites, so it blocks nothing.
+	header {
+		Cross-Origin-Opener-Policy "same-origin"
+		Cross-Origin-Embedder-Policy "require-corp"
+		Cross-Origin-Resource-Policy "same-origin"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "strict-origin-when-cross-origin"
+	}
+
+	# Bundles and assets have a content hash in their names, so they never change.
+	# HTML, the favicon and everything else is checked on every load.
+	@hashed path /_expo/static/* /assets/*
+	header @hashed Cache-Control "public, max-age=31536000, immutable"
+	@unhashed not path /_expo/static/* /assets/*
+	header @unhashed Cache-Control "no-cache"
+
+	# Phase 2 (not built yet): the TinyBase sync server, a long-running Node process
+	# on this machine. Caddy proxies WebSockets with no extra settings.
+	# handle /sync/* {
+	# 	reverse_proxy 127.0.0.1:8048
+	# }
+
+	# Expo Router exports one HTML file per route: /tasks -> tasks.html.
+	# /task/<id> has a single page for every id, task/[id].html (task/new.html is its own).
+	@taskDetail {
+		path_regexp ^/task/[^/]+$
+		not file {path}.html
+	}
+	rewrite @taskDetail /task/[id].html
+	try_files {path} {path}.html {path}/index.html
+	file_server
+
+	handle_errors 404 {
+		rewrite * /+not-found.html
+		file_server
+	}
+}

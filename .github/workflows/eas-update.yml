@@ -12,7 +12,8 @@ on:
     paths-ignore:
       - '**.md'
       - 'store-assets/**'
-      - '.github/workflows/deploy-pages.yml'
+      - '.github/workflows/web.yml'
+      - 'deploy/**'
   workflow_dispatch:
 
 concurrency:

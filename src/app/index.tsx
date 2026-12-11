@@ -13,7 +13,7 @@ import { DAY_SHORT, GROUPS } from '@/lib/types';
 
 export default function Today() {
   const theme = useTheme();
-  const { ready, tasks, isDone, toggleDone } = useStore();
+  const { ready, openFailed, tasks, isDone, toggleDone } = useStore();
   const today = useToday();
   const [selected, setSelected] = useState(today);
   // When the day rolls over, jump back to today so the screen matches the
@@ -81,6 +81,12 @@ export default function Today() {
             );
           })}
         </View>
+
+        {openFailed && (
+          <Text style={{ color: theme.text }}>
+            Your tasks couldn’t be opened. If Life flow is open in another tab or window, close it and reload this page.
+          </Text>
+        )}
 
         {ready &&
           GROUPS.map((g) => {

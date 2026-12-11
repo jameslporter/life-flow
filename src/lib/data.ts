@@ -6,8 +6,8 @@ import { createListPersister } from './persister';
 import { ALL_WEEK, GROUPS, Group, Schedule, Task, WEEKDAYS } from './types';
 
 /**
- * Task data lives in TinyBase MergeableStores, one per list, saved to expo-sqlite
- * (localStorage on web). A MergeableStore keeps a timestamp for every cell, so when
+ * Task data lives in TinyBase MergeableStores, one per list, saved to expo-sqlite on
+ * every platform (see persister.ts for the web details). A MergeableStore keeps a timestamp for every cell, so when
  * sync arrives, edits from different devices merge cell by cell.
  */
 
@@ -50,7 +50,7 @@ export type DoneChange = { taskId: string; day: string; done: boolean };
 
 export type TaskInput = { title: string; group: Group; schedule: Schedule };
 
-export type Db = { store: MergeableStore; persister: ReturnType<typeof createListPersister> };
+export type Db = { store: MergeableStore; persister: Awaited<ReturnType<typeof createListPersister>> };
 
 let opening: Promise<Db> | null = null;
 
@@ -66,7 +66,7 @@ export function openDb(): Promise<Db> {
 async function open(): Promise<Db> {
   const store = createMergeableStore();
   store.setSchema(TABLES_SCHEMA, VALUES_SCHEMA);
-  const persister = createListPersister(store, PERSONAL_LIST);
+  const persister = await createListPersister(store, PERSONAL_LIST);
   // Load before saving, so an empty in-memory store never overwrites saved data.
   await persister.load();
   if (!store.getValue('initialized')) {

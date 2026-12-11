@@ -9,6 +9,8 @@ export type { Settings } from './persist';
 
 type Store = {
   ready: boolean;
+  /** Saved data couldn't be opened, e.g. the web app is already open in another tab. */
+  openFailed: boolean;
   tasks: Task[];
   completions: Completions;
   settings: Settings;
@@ -38,6 +40,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const [db, setDb] = useState<Db | null>(null);
   const [snap, setSnap] = useState<Snapshot>({ tasks: [], completions: {} });
   const [savedSettings, setSavedSettings] = useState<Partial<Settings> | null>(null);
+  const [openFailed, setOpenFailed] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -50,7 +53,10 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       setSnap(snapshot(opened));
       setSavedSettings(loadedSettings);
       setDb(opened);
-    })().catch((e) => console.warn('[life-flow] Opening data failed', e));
+    })().catch((e) => {
+      console.warn('[life-flow] Opening data failed', e);
+      if (!cancelled) setOpenFailed(true);
+    });
     return () => {
       cancelled = true;
       removeListener?.();
@@ -100,6 +106,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const value = useMemo<Store>(
     () => ({
       ready,
+      openFailed,
       tasks: snap.tasks,
       completions: snap.completions,
       settings,
@@ -113,7 +120,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       reload,
       isDone,
     }),
-    [ready, snap, settings, updateSettings, addTask, updateTask, deleteTask, moveTask, toggleDone, setDone, reload, isDone]
+    [ready, openFailed, snap, settings, updateSettings, addTask, updateTask, deleteTask, moveTask, toggleDone, setDone, reload, isDone]
   );
 
   return <StoreContext.Provider value={value}>{children}</StoreContext.Provider>;
