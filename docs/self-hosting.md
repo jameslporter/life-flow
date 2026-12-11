@@ -29,7 +29,7 @@ A home connection usually has no fixed address, and some providers block incomin
 
 **Option A: a tunnel (recommended for a home machine).** A tunnel gives the site a public HTTPS address and forwards requests to Caddy on your desktop. Nothing is opened on your router and your home IP address stays hidden. Use the `http://:8080` block in the Caddy example, which only listens on the desktop itself.
 
-- *Cloudflare Tunnel:* needs a domain whose DNS is on Cloudflare (a free account works). Install `cloudflared`, create a tunnel, and route a hostname such as `life-flow.yourdomain.com` to `http://localhost:8080`.
+- *Cloudflare Tunnel:* needs a domain whose DNS is on Cloudflare (a free account works). Install `cloudflared`, create a tunnel, and route `app.mindall.app` to `http://localhost:8080`.
 - *Tailscale Funnel:* needs no domain. With Tailscale on the desktop, `tailscale funnel --bg 8080` publishes the site at `https://<machine>.<tailnet>.ts.net`. Use `tailscale serve` instead if only your own devices should reach it, but then the store listings can't link to the privacy page there.
 
 **Option B: your own domain pointed at home.** Point a domain or subdomain at your home IP address (with a dynamic DNS service if it changes), forward ports 80 and 443 on your router to the desktop, and use the domain site block in the Caddy example. Caddy gets and renews the certificate itself. This exposes your home IP and needs those ports open.
@@ -49,7 +49,7 @@ The site, including the privacy policy page, is only up while the desktop is on 
 
 ## 4. Move the privacy policy address
 
-The app stores list the privacy policy at `https://jameslporter.github.io/life-flow/privacy`. Once the new site is live, the policy is at `https://<your address>/privacy`:
+The app stores list the privacy policy at `https://jameslporter.github.io/life-flow/privacy`. Once the new site is live, the policy is at `https://app.mindall.app/privacy`:
 
 1. Check that the new page loads from outside your home network, for example on your phone with Wi-Fi off.
 2. Change the privacy policy URL in App Store Connect (the app → App Information) and in Google Play Console (Policy → App content → Privacy policy).
@@ -65,4 +65,4 @@ The app stores list the privacy policy at `https://jameslporter.github.io/life-f
 
 People can sign in by email to sync their tasks between devices. That runs as a second process on the same desktop, behind the same Caddy and address: see [sync-and-sign-in.md](sync-and-sign-in.md). It also covers running several apps on the desktop side by side.
 
-Until `extra.serverUrl` in `app.json` is set to the real address, sign-in stays hidden and the web app only needs the static files above.
+Until `extra.syncEnabled` in `app.json` is `true`, sign-in stays hidden and the web app only needs the static files above.

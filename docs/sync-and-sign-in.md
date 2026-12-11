@@ -8,31 +8,32 @@ Everything runs on the Linux desktop that already serves the web app:
 - **Caddy** serves the web app as before and passes `/api/*`, `/sync/*` and the two files under `/.well-known/` to the server on `127.0.0.1:8048`. The web app, the sign-in API and sync share one address, so there is no cross-site setup.
 - **[Resend](https://resend.com)** delivers the sign-in emails, through its API and official Node library.
 
-Until `extra.serverUrl` in `app.json` is a real address, the app hides sign-in everywhere and works as before.
+Until `extra.syncEnabled` in `app.json` is `true`, the app hides sign-in everywhere and works as before.
 
-## 1. Pick the address
+## 1. The addresses
 
-The app, the emails and the links that open the app all use one HTTPS address, for example `https://life-flow.yourdomain.com`. A domain on Cloudflare with Cloudflare Tunnel is the simplest choice (see [Running several apps on the desktop](#running-several-apps-on-the-desktop)). Tailscale Funnel's `https://<machine>.<tailnet>.ts.net` address also works.
+MindAll uses the domain `mindall.app`:
 
-Put it in four places:
-
-| Where | Setting |
+| Address | What it's for |
 |---|---|
-| `app.json` | `expo.extra.serverUrl`: `https://life-flow.yourdomain.com` |
-| `app.json` | `expo.ios.associatedDomains`: `applinks:life-flow.yourdomain.com` |
-| `app.json` | `expo.android.intentFilters[0].data[0].host`: `life-flow.yourdomain.com` |
-| `/etc/life-flow/server.env` | `PUBLIC_URL=https://life-flow.yourdomain.com` |
+| `https://app.mindall.app` | The web app, the sign-in API, sync, the privacy policy (`/privacy`) and the files that let sign-in links open the phone app. They must share one address so the web app's sign-in cookie is first-party. |
+| `mail.mindall.app` | Resend's sending domain for the sign-in emails (step 2). It only needs DNS records, no server. |
+| `mindall.app` | Free for a landing page later, or a redirect to the web app. |
 
-The `app.json` changes only reach the phones in a new store build (step 6).
+These are already set in `app.json` (`extra.serverUrl`, `ios.associatedDomains`, `android.intentFilters`) and in `server/.env.example` (`PUBLIC_URL`).
+
+Point `app.mindall.app` at the desktop with a Cloudflare Tunnel: move the domain's DNS to Cloudflare (a free account works), install `cloudflared`, create a tunnel and route `app.mindall.app` to `http://localhost:8080` (see [Running several apps on the desktop](#running-several-apps-on-the-desktop)). `.app` domains only work over HTTPS, which the tunnel provides.
+
+Sign-in stays hidden until `extra.syncEnabled` in `app.json` is `true`. Turn it on once the server is running (step 4), so no build offers sign-in before it works.
 
 ## 2. Set up Resend for the sign-in emails
 
 The server sends each sign-in email through Resend's API. Resend's free plan covers 3,000 emails a month and 100 a day (from its pricing page on December 11, 2026), and each sign-in is one email.
 
 1. **Make an account** at resend.com.
-2. **Add a sending domain.** Use a subdomain of your domain, such as `mail.yourdomain.com`, as Resend recommends: it keeps the sign-in emails' reputation separate from any other mail on the domain. Resend shows a few DNS records (DKIM, and SPF for the subdomain). Add them at your DNS provider and wait for Resend to show the domain as verified. Adding a DMARC record is optional and helps the emails reach inboxes.
+2. **Add a sending domain.** Use a subdomain of your domain, `mail.mindall.app`, as Resend recommends: it keeps the sign-in emails' reputation separate from any other mail on the domain. Resend shows a few DNS records (DKIM, and SPF for the subdomain). Add them at your DNS provider and wait for Resend to show the domain as verified. Adding a DMARC record is optional and helps the emails reach inboxes.
 3. **Make an API key** under API Keys with **Sending access** only, limited to that domain. Resend shows it once, so put it straight into `RESEND_API_KEY` in `/etc/life-flow/server.env` (step 3).
-4. **Set `MAIL_FROM`** to an address on that domain, such as `Life flow <sign-in@mail.yourdomain.com>`. It doesn't need a mailbox.
+4. **Set `MAIL_FROM`** to an address on that domain, such as `Life flow <sign-in@mail.mindall.app>`. It doesn't need a mailbox.
 
 Until the domain is verified, Resend refuses the emails. The app then says the email couldn't be sent, and the server's log (`journalctl -u life-flow-server`) shows Resend's reason.
 
@@ -64,15 +65,15 @@ With Cloudflare Tunnel, set `CLIENT_IP_HEADERS=cf-connecting-ip` so the limit on
 Then use the updated [`deploy/Caddyfile.example`](../deploy/Caddyfile.example) in `/etc/caddy/Caddyfile` and reload Caddy. Check from outside your home network:
 
 ```bash
-curl https://life-flow.yourdomain.com/healthz                      # ok
-curl https://life-flow.yourdomain.com/.well-known/assetlinks.json  # [] until step 5
+curl https://app.mindall.app/healthz                      # ok
+curl https://app.mindall.app/.well-known/assetlinks.json  # [] until step 5
 ```
 
 To update later: `git pull`, then `./scripts/update-server.sh` (it restarts the service) and `./scripts/update-web.sh`.
 
-## 4. Try it on the web
+## 4. Turn on sign-in and try it on the web
 
-Open the web app, tap **Sign in to sync your tasks across your devices**, enter your email and open the link from the email. The link opens `/auth/verify` on the site, which signs that browser in. The tasks that were already in that browser are added to the account.
+Set `extra.syncEnabled` to `true` in `app.json`, then run `./scripts/update-web.sh` so the web app at `https://app.mindall.app` shows sign-in. Open it, tap **Sign in to sync your tasks across your devices**, enter your email and open the link from the email. The link opens `/auth/verify` on the site, which signs that browser in. The tasks that were already in that browser are added to the account.
 
 To test on your own machine without sending email, set `MAIL_TRANSPORT=log` and the server prints each link to its log instead.
 
@@ -89,7 +90,7 @@ iOS also needs the Associated Domains capability on the app id. EAS Build turns 
 
 ## 6. Ship a new store build
 
-The phones need a new store build for any of this: the new native modules (`expo-secure-store`, `expo-network`), the associated domains and the Android link handling are native changes that an EAS Update can't deliver. Run the production builds as usual, after step 1 and step 5.
+The phones need a new store build for any of this: the new native modules (`expo-secure-store`, `expo-network`), the associated domains and the Android link handling are native changes that an EAS Update can't deliver. Run the production builds as usual, once `extra.syncEnabled` is `true` and step 5 is done.
 
 Until a phone has the new build, sign-in links open in the browser and sign in the web app there instead.
 
@@ -100,7 +101,7 @@ The app now collects an email address and stores tasks on your server for people
 - **Privacy policy:** `src/app/privacy.tsx` is updated in this change. Its effective date should match the day the new version goes live, and it promises that server backups are gone within 30 days, so keep backups for at most that long (step 8), or change the wording.
 - **App Store Connect, App Privacy:** add Contact Info → Email Address and User Content → Other User Content, both used for App Functionality and linked to the user, not used for tracking.
 - **Google Play, Data safety:** add Personal info → Email address and App activity → Other user-generated content, collected for App functionality, optional, encrypted in transit, and deletable on request.
-- **Google Play, account deletion:** Play asks for a web address where people can delete their account. `https://life-flow.yourdomain.com/account` works: sign in there and tap Delete account.
+- **Google Play, account deletion:** Play asks for a web address where people can delete their account. `https://app.mindall.app/account` works: sign in there and tap Delete account.
 
 ## 8. Backups
 
@@ -130,7 +131,7 @@ Run it nightly from a systemd timer or root's crontab. `BETTER_AUTH_SECRET` sign
 
 The same pattern keeps several apps on one machine from getting in each other's way:
 
-- **One way in.** One Cloudflare Tunnel and one Caddy for every app. Each app gets its own hostname (`life-flow.yourdomain.com`, `other.yourdomain.com`); the tunnel sends every hostname to Caddy, and Caddy picks the app by hostname. Nothing is opened on the router.
+- **One way in.** One Cloudflare Tunnel and one Caddy for every app. Each app gets its own hostname (`app.mindall.app`, `otherapp.example.com`); the tunnel sends every hostname to Caddy, and Caddy picks the app by hostname. Nothing is opened on the router.
 - **A port range per app, on 127.0.0.1 only.** Life flow uses 8040–8049 (Caddy's web block on 8080 is the tunnel's entry point). Give the next app 8050–8059, and keep a list in a notes file. Nothing listens on the network except through Caddy.
 - **A systemd service per app**, each with its own user (`DynamicUser=yes` as in `deploy/life-flow-server.service`), so one app can't read another's files and a crash restarts only that app.
 - **The same folders for each app:** code in `/srv/<app>`, data in `/var/lib/<app>`, settings and secrets in `/etc/<app>/`.

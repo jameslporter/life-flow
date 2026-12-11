@@ -59,7 +59,6 @@ http://:8080 {
 
 # Option B: your own domain pointed at your home connection, with ports 80 and 443
 # forwarded from your router to this machine. Caddy gets the HTTPS certificate.
-# Replace the domain with yours.
-# life-flow.example.com {
+# app.mindall.app {
 # 	import life_flow
 # }

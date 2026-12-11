@@ -21,7 +21,7 @@
         "RCTAsyncStorageExcludeFromBackup": false
       },
       "associatedDomains": [
-        "applinks:life-flow.example.com"
+        "applinks:app.mindall.app"
       ]
     },
     "android": {
@@ -41,7 +41,7 @@
           "data": [
             {
               "scheme": "https",
-              "host": "life-flow.example.com",
+              "host": "app.mindall.app",
               "pathPrefix": "/auth/verify"
             }
           ],
@@ -108,7 +108,8 @@
       "typedRoutes": true
     },
     "extra": {
-      "serverUrl": "https://life-flow.example.com",
+      "serverUrl": "https://app.mindall.app",
+      "syncEnabled": false,
       "router": {
         "asyncRoutes": {
           "web": true
