@@ -113,7 +113,7 @@ export default function Reminders() {
         <FieldGroup.Section title="About">
           <Button label="Privacy policy" variant="text" onPress={() => router.push('/privacy')} />
           <FieldGroup.SectionFooter>
-            <Text>Your tasks and settings stay on this device. Life flow has no accounts, servers or tracking.</Text>
+            <Text>Your tasks stay on this device unless you sign in to sync them. Life flow has no ads or tracking.</Text>
           </FieldGroup.SectionFooter>
         </FieldGroup.Section>
       </FieldGroup>
