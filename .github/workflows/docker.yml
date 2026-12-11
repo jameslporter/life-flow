@@ -25,7 +25,7 @@ jobs:
           docker network create frontdoor
           cp server/.env.example server.env
           docker compose config -q
-          TUNNEL_TOKEN=check docker compose -f deploy/frontdoor/compose.yaml config -q
+          docker compose -f deploy/frontdoor/compose.yaml config -q
       - run: docker build -t mindall-server ./server
       - run: docker build -f Dockerfile.web -t mindall-web .
       - name: Start the stack and check it answers

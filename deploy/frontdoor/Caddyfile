@@ -1,19 +1,23 @@
-# One site block per app. The tunnel delivers plain HTTP with the original hostname,
-# and Cloudflare provides HTTPS, so Caddy listens on :80 only.
+# One site block per app. Caddy gets each hostname's certificate from Let's Encrypt
+# by itself and redirects http:// to https://.
 {
-	auto_https off
+	# Let's Encrypt writes here about certificate problems. Optional.
+	# email you@example.com
 }
 
-http://app.mindall.app {
-	reverse_proxy mindall-web:80
+# Sends a request on to an app's container. X-Real-IP carries the visitor's address
+# and replaces any value the visitor sent, so apps can rate limit per visitor.
+(app) {
+	reverse_proxy {args[0]} {
+		header_up X-Real-IP {remote_host}
+	}
+}
+
+app.mindall.app {
+	import app mindall-web:80
 }
 
 # Another app, for example:
-# http://otherapp.example.com {
-# 	reverse_proxy otherapp-web:80
+# otherapp.example.com {
+# 	import app otherapp-web:80
 # }
-
-# Anything else gets a 404.
-:80 {
-	respond 404
-}
