@@ -8,7 +8,7 @@ import { AccountError, useStore } from '@/lib/store';
 import { useTheme } from '@/lib/theme';
 
 /**
- * Where an emailed sign-in link lands: https://<life flow address>/auth/verify?token=...
+ * Where an emailed sign-in link lands: https://app.mindall.app/auth/verify?token=...
  * On a phone with the app installed, iOS and Android open it here in the app (universal
  * and app links); anywhere else it opens the web app's copy of this page.
  */

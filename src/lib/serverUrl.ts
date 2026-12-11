@@ -2,7 +2,7 @@ import Constants from 'expo-constants';
 import { Platform } from 'react-native';
 
 /**
- * Where the sign-in and sync server is: the Life flow web address, whose Caddy passes
+ * Where the sign-in and sync server is: the MindAll web address, whose Caddy passes
  * /api/ and /sync/ to the server (docs/sync-and-sign-in.md).
  * - Phones use `expo.extra.serverUrl` in app.json.
  * - The web app uses the address it was loaded from, so its session cookie is first-party.

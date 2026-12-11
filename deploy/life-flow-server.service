@@ -1,4 +1,4 @@
-# Life flow's sync and sign-in server as a systemd service. See docs/sync-and-sign-in.md.
+# MindAll's sync and sign-in server as a systemd service. See docs/sync-and-sign-in.md.
 # Install:
 #   sudo cp deploy/life-flow-server.service /etc/systemd/system/
 #   sudo systemctl daemon-reload
@@ -6,7 +6,7 @@
 # Logs: journalctl -u life-flow-server -f
 
 [Unit]
-Description=Life flow sync and sign-in server
+Description=MindAll sync and sign-in server
 After=network-online.target
 Wants=network-online.target
 

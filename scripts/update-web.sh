@@ -17,4 +17,4 @@ mkdir -p "$target"
 # there yet. Nothing is deleted: old hashed bundles stay, so open pages keep working.
 cp -R ./dist/_expo ./dist/assets "$target/"
 cp -R ./dist/. "$target/"
-echo "Life flow web app updated in $target"
+echo "MindAll web app updated in $target"

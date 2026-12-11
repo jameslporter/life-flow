@@ -32,7 +32,7 @@ function TodayWidget(entry: GlanceProps, environment: WidgetEnvironment) {
   if (!style) {
     return (
       <VStack modifiers={[containerBackground({ type: 'material', material: 'regular' }, 'widget')]}>
-        <Text modifiers={[foregroundStyle('secondary')]}>Open Life flow to refresh.</Text>
+        <Text modifiers={[foregroundStyle('secondary')]}>Open MindAll to refresh.</Text>
       </VStack>
     );
   }

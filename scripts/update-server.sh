@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Puts the sync and sign-in server from this checkout into the folder the systemd
-# service runs from, then restarts it. Run it on the machine that hosts Life flow,
+# service runs from, then restarts it. Run it on the machine that hosts MindAll,
 # after `git pull`:
 #   ./scripts/update-server.sh                     # installs to /srv/life-flow-server
 #   ./scripts/update-server.sh /other/dir

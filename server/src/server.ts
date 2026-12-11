@@ -18,7 +18,7 @@ function openDatabase(path: string) {
 }
 
 /**
- * One small HTTP server for Life flow, meant to sit behind Caddy on 127.0.0.1:
+ * One small HTTP server for MindAll, meant to sit behind Caddy on 127.0.0.1:
  * - /api/auth/*   Better Auth: magic-link sign-in, sessions, sign-out, account deletion
  * - /api/sign-in-error   where a failed sign-in link reports why, as JSON
  * - /sync/<user>/<list>   TinyBase sync over WebSocket, for signed-in users only
@@ -83,7 +83,7 @@ export async function startServer(config: Config, options: { mailer?: Mailer; lo
   await new Promise<void>((resolve) => http.listen(config.port, config.host, resolve));
   const address = http.address();
   const port = typeof address === 'object' && address ? address.port : config.port;
-  log(`[server] Life flow server listening on http://${config.host}:${port} for ${config.publicUrl}`);
+  log(`[server] MindAll server listening on http://${config.host}:${port} for ${config.publicUrl}`);
 
   async function close() {
     for (const client of sync.wss.clients) client.terminate();

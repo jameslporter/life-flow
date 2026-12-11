@@ -1,4 +1,4 @@
-# Life flow web app, served by Caddy on your own Linux machine from the files in
+# MindAll web app, served by Caddy on your own Linux machine from the files in
 # `dist/` (bun run export:web), copied to /srv/life-flow. See docs/self-hosting.md.
 # On Debian, Ubuntu or Fedora with the caddy package this file goes in
 # /etc/caddy/Caddyfile; reload with `sudo systemctl reload caddy`.

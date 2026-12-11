@@ -20,7 +20,7 @@ export default function RootLayout() {
           headerShadowVisible: false,
           contentStyle: { backgroundColor: theme.background },
         }}>
-        <Stack.Screen name="index" options={{ title: 'Life flow' }} />
+        <Stack.Screen name="index" options={{ title: 'MindAll' }} />
         <Stack.Screen name="tasks" options={{ title: 'All tasks' }} />
         <Stack.Screen name="reminders" options={{ title: 'Reminders' }} />
         <Stack.Screen name="privacy" options={{ title: 'Privacy policy' }} />

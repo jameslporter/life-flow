@@ -1,6 +1,6 @@
 # Self-hosting the web app
 
-The web version of Life flow is a static site: `bun run export:web` writes it to `dist/`, and Caddy serves those files. This guide sets it up on a Linux desktop at home.
+The web version of MindAll is a static site: `bun run export:web` writes it to `dist/`, and Caddy serves those files. This guide sets it up on a Linux desktop at home.
 
 The site needs two things from the server:
 

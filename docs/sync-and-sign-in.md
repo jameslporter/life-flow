@@ -33,7 +33,7 @@ The server sends each sign-in email through Resend's API. Resend's free plan cov
 1. **Make an account** at resend.com.
 2. **Add a sending domain.** Use a subdomain of your domain, `mail.mindall.app`, as Resend recommends: it keeps the sign-in emails' reputation separate from any other mail on the domain. Resend shows a few DNS records (DKIM, and SPF for the subdomain). Add them at your DNS provider and wait for Resend to show the domain as verified. Adding a DMARC record is optional and helps the emails reach inboxes.
 3. **Make an API key** under API Keys with **Sending access** only, limited to that domain. Resend shows it once, so put it straight into `RESEND_API_KEY` in `/etc/life-flow/server.env` (step 3).
-4. **Set `MAIL_FROM`** to an address on that domain, such as `Life flow <sign-in@mail.mindall.app>`. It doesn't need a mailbox.
+4. **Set `MAIL_FROM`** to an address on that domain, such as `MindAll <sign-in@mail.mindall.app>`. It doesn't need a mailbox.
 
 Until the domain is verified, Resend refuses the emails. The app then says the email couldn't be sent, and the server's log (`journalctl -u life-flow-server`) shows Resend's reason.
 
@@ -132,7 +132,7 @@ Run it nightly from a systemd timer or root's crontab. `BETTER_AUTH_SECRET` sign
 The same pattern keeps several apps on one machine from getting in each other's way:
 
 - **One way in.** One Cloudflare Tunnel and one Caddy for every app. Each app gets its own hostname (`app.mindall.app`, `otherapp.example.com`); the tunnel sends every hostname to Caddy, and Caddy picks the app by hostname. Nothing is opened on the router.
-- **A port range per app, on 127.0.0.1 only.** Life flow uses 8040–8049 (Caddy's web block on 8080 is the tunnel's entry point). Give the next app 8050–8059, and keep a list in a notes file. Nothing listens on the network except through Caddy.
+- **A port range per app, on 127.0.0.1 only.** MindAll uses 8040–8049 (Caddy's web block on 8080 is the tunnel's entry point). Give the next app 8050–8059, and keep a list in a notes file. Nothing listens on the network except through Caddy.
 - **A systemd service per app**, each with its own user (`DynamicUser=yes` as in `deploy/life-flow-server.service`), so one app can't read another's files and a crash restarts only that app.
 - **The same folders for each app:** code in `/srv/<app>`, data in `/var/lib/<app>`, settings and secrets in `/etc/<app>/`.
 - **Pinned tools per app.** mise reads each repo's `mise.toml`, and the update scripts copy the app's own Node into `/srv/<app>`, so upgrading Node for one app doesn't touch the others.

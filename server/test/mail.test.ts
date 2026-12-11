@@ -26,7 +26,7 @@ after(() => fake.close());
 const env = {
   PUBLIC_URL: 'https://life-flow.example.com',
   BETTER_AUTH_SECRET: 'a'.repeat(32),
-  MAIL_FROM: 'Life flow <sign-in@mail.example.com>',
+  MAIL_FROM: 'MindAll <sign-in@mail.example.com>',
 };
 const mail = { to: 'jim@example.com', link: 'https://life-flow.example.com/auth/verify?token=abc', minutes: 10 };
 
@@ -43,9 +43,9 @@ test('sign-in emails go to Resend with the link', async () => {
   const sent = received.at(-1)!;
   assert.equal(sent.path, '/emails');
   assert.equal(sent.auth, 'Bearer re_test_123');
-  assert.equal(sent.body.from, 'Life flow <sign-in@mail.example.com>');
+  assert.equal(sent.body.from, 'MindAll <sign-in@mail.example.com>');
   assert.equal(sent.body.to, 'jim@example.com');
-  assert.equal(sent.body.subject, 'Your Life flow sign-in link');
+  assert.equal(sent.body.subject, 'Your MindAll sign-in link');
   assert.match(String(sent.body.text), /token=abc/);
   assert.match(String(sent.body.html), /token=abc/);
 });
