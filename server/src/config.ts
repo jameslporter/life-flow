@@ -1,6 +1,7 @@
 /**
- * Settings, read from environment variables (in production, /etc/life-flow/server.env,
- * loaded by the systemd unit). See server/.env.example and docs/sync-and-sign-in.md.
+ * Settings, read from environment variables (in production, server.env next to
+ * compose.yaml, plus HOST, PORT and DATA_DIR from compose.yaml). See server/.env.example
+ * and docs/sync-and-sign-in.md.
  */
 export type Config = {
   /** The public HTTPS address of the MindAll web app, e.g. https://life-flow.example.com. */

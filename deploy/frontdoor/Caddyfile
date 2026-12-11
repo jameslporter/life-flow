@@ -1,0 +1,19 @@
+# One site block per app. The tunnel delivers plain HTTP with the original hostname,
+# and Cloudflare provides HTTPS, so Caddy listens on :80 only.
+{
+	auto_https off
+}
+
+http://app.mindall.app {
+	reverse_proxy mindall-web:80
+}
+
+# Another app, for example:
+# http://otherapp.example.com {
+# 	reverse_proxy otherapp-web:80
+# }
+
+# Anything else gets a 404.
+:80 {
+	respond 404
+}
