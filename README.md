@@ -101,7 +101,7 @@ Tests live in `tests/*.e2e.ts` and use [e2e](https://docs.expo.dev/guides/using-
   ```
 
   The `e2e-simulator` profile builds an iOS Simulator `.app` and an Android `.apk` (store `.aab` files can't be installed on a simulator). Sessions stop when the run ends, or after 5 idle minutes.
-- **Expo Workflows:** `.eas/workflows/e2e-tests.yml` builds the simulator app and runs the tests on Expo Simulators. Start it from the Workflows tab on expo.dev or with `bunx eas-cli workflow:run e2e-tests.yml`.
+- **Expo Workflows:** `.eas/workflows/e2e-tests.yml` (iOS) and `.eas/workflows/e2e-tests-android.yml` (Android) each build the simulator app and run the tests on Expo Simulators. Start one from the Workflows tab on expo.dev or with `bunx eas-cli workflow:run e2e-tests.yml` (or `e2e-tests-android.yml`).
 
 Results go to `.e2e/report.json`, with a screenshot and screen dump for each failure in `.e2e/artifacts/`.
 

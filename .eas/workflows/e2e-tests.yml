@@ -2,7 +2,7 @@
 # on an Expo Simulators cloud iOS Simulator (billed per session minute).
 # It has no automatic trigger: start it from the Workflows tab on expo.dev
 # or with `bunx eas-cli workflow:run e2e-tests.yml`.
-name: e2e tests
+name: e2e tests (iOS)
 
 on:
   workflow_dispatch: {}

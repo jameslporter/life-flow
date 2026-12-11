@@ -1,0 +1,41 @@
+# Builds the Android .apk and runs the end-to-end tests in tests/ against it
+# on an Expo Simulators cloud Android Emulator (billed per session minute).
+# The store build (.aab) can't be installed on an emulator, so this uses the
+# e2e-simulator profile's .apk instead.
+# It has no automatic trigger: start it from the Workflows tab on expo.dev
+# or with `bunx eas-cli workflow:run e2e-tests-android.yml`.
+name: e2e tests (Android)
+
+on:
+  workflow_dispatch: {}
+
+jobs:
+  build_android:
+    name: Build Android emulator app
+    type: build
+    params:
+      platform: android
+      profile: e2e-simulator
+
+  e2e_android:
+    name: Run e2e tests on Expo Simulators
+    needs: [build_android]
+    steps:
+      - uses: eas/checkout
+
+      - uses: eas/install_node_modules
+
+      # Each job has an EXPO_TOKEN already, which @e2e-dev/eas uses to start and stop the session.
+      - name: Run e2e
+        env:
+          E2E_ANDROID_BUILD_ID: ${{ needs.build_android.outputs.build_id }}
+        run: npx e2e run --config e2e.eas.config.ts --target android
+
+      - uses: eas/upload_artifact
+        if: ${{ always() }}
+        with:
+          type: other
+          name: e2e-report
+          path: |
+            .e2e/report.json
+            .e2e/artifacts/**/*
