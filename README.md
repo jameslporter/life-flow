@@ -2,14 +2,14 @@
 
 A small Expo Router app (iOS, Android, web) that reminds you of your daily tasks, grouped into **Morning**, **Work**, and **Evening**. New tasks repeat on weekdays (Mon–Fri) by default; switch a task to **All week** or pick individual days.
 
-Live web version: https://jameslporter.github.io/life-flow/
+The web version is self-hosted; see [docs/self-hosting.md](docs/self-hosting.md).
 
 ## Features (v1)
 
 - Today view with tasks grouped by part of the day, tap to check off
 - Week strip to look at any day this week
 - Add, edit, and delete tasks; choose Weekdays, All week, or specific days
-- Data saved on the device (AsyncStorage / browser localStorage)
+- Data saved on the device through TinyBase: SQLite (expo-sqlite) on the phones, IndexedDB on the web
 
 ## Develop
 
@@ -26,7 +26,7 @@ This app uses native modules (`expo-widgets`, `expo-background-task`, `modules/w
 
 ## Deploy
 
-Every push to `main` builds the web export and publishes it to GitHub Pages via `.github/workflows/deploy-pages.yml`. The site is served from `/life-flow`, set by `experiments.baseUrl` in `app.json`.
+The web app is a static export served by Caddy on a Linux desktop at home. It needs HTTPS so the store listings can link to its privacy page. [docs/self-hosting.md](docs/self-hosting.md) walks through the setup, including a tunnel or your own domain for HTTPS, `deploy/Caddyfile.example` is the Caddy config, and `scripts/update-web.sh` builds the site and copies it into place. `.github/workflows/web.yml` checks that the export builds on every pull request and push to `main`.
 
 ## Development builds (CNG)
 

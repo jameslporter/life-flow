@@ -1,0 +1,36 @@
+# Checks that the static web app (dist/) builds, on every pull request and push to main,
+# and keeps the build as a downloadable "life-flow-web" artifact on the run.
+# The machine that serves the site fetches it itself; nothing here reaches into it.
+# See docs/self-hosting.md.
+name: Web build
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: web-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.4
+      - run: bun install --frozen-lockfile
+      - run: bunx tsc --noEmit
+      - run: bunx expo export --platform web
+      - uses: actions/upload-artifact@v4
+        with:
+          name: life-flow-web
+          path: dist
+          include-hidden-files: true
+          retention-days: 30

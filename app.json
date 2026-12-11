@@ -84,8 +84,7 @@
       "expo-background-task"
     ],
     "experiments": {
-      "typedRoutes": true,
-      "baseUrl": "/life-flow"
+      "typedRoutes": true
     },
     "extra": {
       "router": {
