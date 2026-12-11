@@ -9,7 +9,7 @@ export type { Settings } from './persist';
 
 type Store = {
   ready: boolean;
-  /** Saved data couldn't be opened, e.g. the web app is already open in another tab. */
+  /** Saved data couldn't be opened. */
   openFailed: boolean;
   tasks: Task[];
   completions: Completions;

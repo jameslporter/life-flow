@@ -84,7 +84,7 @@ export default function Today() {
 
         {openFailed && (
           <Text style={{ color: theme.text }}>
-            Your tasks couldn’t be opened. If Life flow is open in another tab or window, close it and reload this page.
+            Your tasks couldn’t be opened. Reload the page to try again.
           </Text>
         )}
 

@@ -2,15 +2,12 @@
 
 The web version of Life flow is a static site: `bun run export:web` writes it to `dist/`, and Caddy serves those files. This guide sets it up on a Linux desktop at home.
 
-The site needs three things from the server:
+The site needs two things from the server:
 
-1. **HTTPS.** The browser only gives the app its private file system (OPFS), where expo-sqlite keeps the database, on a secure page. Over plain `http://` the app falls back to localStorage.
-2. **Two headers on every response**, so the page is cross-origin isolated:
-   - `Cross-Origin-Opener-Policy: same-origin`
-   - `Cross-Origin-Embedder-Policy: require-corp`
-3. **Routing that matches the export.** Expo Router writes one HTML file per route (`tasks.html`, `privacy.html`, `task/new.html`), one shared page for every task id (`task/[id].html`) and `+not-found.html` for anything else.
+1. **HTTPS.** The app stores link to the privacy policy page, so it has to be reachable from the internet, and a public site should be on HTTPS. The app keeps tasks in the browser's IndexedDB, which also works over plain `http://`, so a local test without HTTPS is fine.
+2. **Routing that matches the export.** Expo Router writes one HTML file per route (`tasks.html`, `privacy.html`, `task/new.html`), one shared page for every task id (`task/[id].html`) and `+not-found.html` for anything else.
 
-[`deploy/Caddyfile.example`](../deploy/Caddyfile.example) does all three, plus compression and long caching for the hashed bundles.
+[`deploy/Caddyfile.example`](../deploy/Caddyfile.example) does both, plus compression and long caching for the hashed bundles. No special headers are needed.
 
 ## 1. Install Caddy and put the site in place
 
@@ -35,8 +32,6 @@ A home connection usually has no fixed address, and some providers block incomin
 - *Cloudflare Tunnel:* needs a domain whose DNS is on Cloudflare (a free account works). Install `cloudflared`, create a tunnel, and route a hostname such as `life-flow.yourdomain.com` to `http://localhost:8080`.
 - *Tailscale Funnel:* needs no domain. With Tailscale on the desktop, `tailscale funnel --bg 8080` publishes the site at `https://<machine>.<tailnet>.ts.net`. Use `tailscale serve` instead if only your own devices should reach it, but then the store listings can't link to the privacy page there.
 
-Either way, Caddy still sends the headers, and the tunnel passes them through.
-
 **Option B: your own domain pointed at home.** Point a domain or subdomain at your home IP address (with a dynamic DNS service if it changes), forward ports 80 and 443 on your router to the desktop, and use the domain site block in the Caddy example. Caddy gets and renews the certificate itself. This exposes your home IP and needs those ports open.
 
 After editing `/etc/caddy/Caddyfile`, check and load it:
@@ -60,15 +55,9 @@ The app stores list the privacy policy at `https://jameslporter.github.io/life-f
 2. Change the privacy policy URL in App Store Connect (the app → App Information) and in Google Play Console (Policy → App content → Privacy policy).
 3. Then turn off GitHub Pages under the repository's Settings → Pages. Until you do, the old address keeps serving the last build that was published there.
 
-## Why the headers
-
-expo-sqlite runs SQLite as WebAssembly in a web worker. Its synchronous calls use `SharedArrayBuffer`, which browsers only allow on a cross-origin isolated page. The app itself only uses async calls, which don't need it, but the headers keep the sync ones available and match what the dev server sends (`metro.config.js`).
-
-`require-corp` blocks any image, script or font loaded from another site unless that site allows it. The app loads nothing from other sites, so nothing is blocked. Keep it that way, or switch to `credentialless` (not supported by Safari).
-
 ## Things to know
 
-- **One tab at a time.** The database file is held by one tab. A second tab shows "Your tasks couldn't be opened" until the first one is closed.
+- **Any number of tabs.** Every open tab saves to the same IndexedDB database, and the tabs pass each other their edits as they happen, so they stay in step.
 - **Data belongs to the site.** The browser keeps the data per site address, so tasks saved on the old GitHub Pages address don't appear on the new one.
 - **Old data.** On first launch the app still imports the v1 data (from before TinyBase) if that browser has it for this site.
 

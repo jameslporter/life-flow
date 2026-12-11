@@ -2,13 +2,13 @@ import { generateKeyBetween, generateNKeysBetween } from 'fractional-indexing';
 import { createMergeableStore, type MergeableStore } from 'tinybase/mergeable-store';
 
 import { loadLegacy, type LegacyData } from './persist';
-import { createListPersister } from './persister';
+import { createListPersister, startTabSync } from './persister';
 import { ALL_WEEK, GROUPS, Group, Schedule, Task, WEEKDAYS } from './types';
 
 /**
- * Task data lives in TinyBase MergeableStores, one per list, saved to expo-sqlite on
- * every platform (see persister.ts for the web details). A MergeableStore keeps a timestamp for every cell, so when
- * sync arrives, edits from different devices merge cell by cell.
+ * Task data lives in TinyBase MergeableStores, one per list, saved to expo-sqlite on the
+ * phones and to IndexedDB on the web (see persister.ts). A MergeableStore keeps a timestamp
+ * for every cell, so open tabs, and later other devices, merge their edits cell by cell.
  */
 
 /** Everyone's private list. Shared lists come later, each in its own store. */
@@ -78,6 +78,8 @@ async function open(): Promise<Db> {
     });
   }
   await persister.startAutoSave();
+  // Not awaited: with no other tab open, the first sync waits for a reply that never comes.
+  startTabSync(store, PERSONAL_LIST).catch((e) => console.warn('[life-flow] Tab sync failed', e));
   return { store, persister };
 }
 

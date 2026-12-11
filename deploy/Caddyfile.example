@@ -7,13 +7,7 @@
 	root * /srv/life-flow
 	encode zstd gzip
 
-	# Cross-origin isolation, so expo-sqlite on the web can use SharedArrayBuffer.
-	# require-corp works in every current browser (Safari has no "credentialless").
-	# The app loads nothing from other sites, so it blocks nothing.
 	header {
-		Cross-Origin-Opener-Policy "same-origin"
-		Cross-Origin-Embedder-Policy "require-corp"
-		Cross-Origin-Resource-Policy "same-origin"
 		X-Content-Type-Options "nosniff"
 		Referrer-Policy "strict-origin-when-cross-origin"
 	}

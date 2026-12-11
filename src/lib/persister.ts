@@ -1,29 +1,31 @@
-import { openDatabaseAsync } from 'expo-sqlite';
 import type { MergeableStore } from 'tinybase/mergeable-store';
+import { createIndexedDbPersister } from 'tinybase/persisters/persister-indexed-db';
 import { createLocalPersister } from 'tinybase/persisters/persister-browser';
-import { createExpoSqlitePersister } from 'tinybase/persisters/persister-expo-sqlite';
+import { createBroadcastChannelSynchronizer } from 'tinybase/synchronizers/synchronizer-broadcast-channel';
 
 /**
- * Web: saves a list's store to expo-sqlite, like the phones, one table per list.
- * expo-sqlite keeps the database in the browser's origin private file system (OPFS),
- * through a web worker that holds the file exclusively, so only one tab at a time can
- * open it. Only async calls are used: the sync ones need a cross-origin isolated page
- * and can't run before the worker has loaded. The server still sends the isolation
- * headers (see docs/self-hosting.md).
- *
- * Browsers without OPFS, or a page served over plain http (OPFS needs a secure
- * context), fall back to localStorage so the app still works.
+ * Web: saves a list's store to the browser's IndexedDB, one database per list. IndexedDB
+ * works in every tab at once, needs no special server headers and is kept until the
+ * person clears the site's data. Browsers without it (some private modes) fall back to
+ * localStorage so the app still works.
  */
 export async function createListPersister(store: MergeableStore, listId: string) {
-  if (!canUseOpfs()) {
-    console.warn('[life-flow] This browser has no private file system here; saving to localStorage instead.');
-    return createLocalPersister(store, `life-flow/list/${listId}`);
+  const name = `life-flow/list/${listId}`;
+  if (typeof indexedDB === 'undefined') {
+    console.warn('[life-flow] This browser has no IndexedDB here; saving to localStorage instead.');
+    return createLocalPersister(store, name);
   }
-  const db = await openDatabaseAsync('life-flow.db');
-  return createExpoSqlitePersister(store, db, `list_${listId}`);
+  return createIndexedDbPersister(store, name);
 }
 
-function canUseOpfs(): boolean {
-  const g = globalThis as { isSecureContext?: boolean; navigator?: { storage?: { getDirectory?: unknown } } };
-  return g.isSecureContext === true && typeof g.navigator?.storage?.getDirectory === 'function';
+/**
+ * Web: keeps every open tab's copy of a list in step. Each tab saves its whole store, so
+ * without this a tab that hadn't seen another tab's edit would write over it. The tabs
+ * merge each other's changes cell by cell (newest edit wins), then each saves the merged
+ * result.
+ */
+export async function startTabSync(store: MergeableStore, listId: string) {
+  if (typeof BroadcastChannel === 'undefined') return;
+  const synchronizer = createBroadcastChannelSynchronizer(store, `life-flow/list/${listId}`);
+  await synchronizer.startSync();
 }
