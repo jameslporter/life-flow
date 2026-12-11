@@ -31,7 +31,7 @@ const SECTIONS: { title: string; body: string[] }[] = [
       'Signing in is optional. You sign in with your email address: we email you a link that signs you in, so there is no password.',
       'What we keep: your email address; your tasks and the days you checked them off, with the time of each change (so every device shows the same list); and a sign-in session for each device you sign in on, with the time it was made. Your reminder settings stay on each device.',
       'When you first sign in, the tasks already on that device are added to your account.',
-      'Where it is kept: on a server we run ourselves. Sign-in emails are sent through an email delivery service, which receives your email address and the sign-in link only to deliver the email.',
+      'Where it is kept: on a server we run ourselves. Sign-in emails are sent through Resend, an email delivery service, which receives your email address and the sign-in link only to deliver the email.',
       'Your IP address is used for a short time to limit how many sign-in emails can be requested, and is not stored with your account.',
       'Your tasks are sent over an encrypted connection and are stored on our server so they can sync. We look at them only if you ask us to help with a problem.',
     ],
@@ -56,7 +56,7 @@ const SECTIONS: { title: string; body: string[] }[] = [
   {
     title: 'Sharing and selling',
     body: [
-      'We don’t sell your data or share it with anyone for their own use. The only other company involved is the email delivery service that sends sign-in emails, as described above.',
+      'We don’t sell your data or share it with anyone for their own use. The only other company involved is Resend, which delivers the sign-in emails, as described above.',
     ],
   },
   {

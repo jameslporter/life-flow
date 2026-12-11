@@ -1,4 +1,4 @@
-import nodemailer from 'nodemailer';
+import { Resend } from 'resend';
 
 import type { MailConfig } from './config.ts';
 
@@ -30,8 +30,9 @@ export function signInMessage({ link, minutes }: SignInMail) {
 }
 
 /**
- * Sends sign-in emails. Every common sending service (Resend, Postmark, Amazon SES, Brevo,
- * Mailgun, SMTP2GO) offers SMTP, so switching services is a change to SMTP_URL and MAIL_FROM.
+ * Sends sign-in emails through Resend's API (resend.com), or prints the links to the log
+ * for local testing. Better Auth hands the server the link; this is the only code that
+ * knows about the email service.
  */
 export function createMailer(config: MailConfig, log: (line: string) => void = console.log): Mailer {
   if (config.transport === 'log') {
@@ -42,10 +43,16 @@ export function createMailer(config: MailConfig, log: (line: string) => void = c
       },
     };
   }
-  const transporter = nodemailer.createTransport(config.smtpUrl);
+  const resend = new Resend(config.apiKey, config.baseUrl ? { baseUrl: config.baseUrl } : undefined);
   return {
     async sendSignInLink(mail) {
-      await transporter.sendMail({ from: config.from, to: mail.to, ...signInMessage(mail) });
+      const { error } = await resend.emails.send({ from: config.from, to: mail.to, ...signInMessage(mail) });
+      // The SDK returns errors instead of throwing. Throwing makes the app show that the
+      // email couldn't be sent, and the reason goes to the server's log (never the link).
+      if (error) {
+        log(`[mail] Resend refused the sign-in email: ${error.name}: ${error.message}`);
+        throw new Error('The sign-in email could not be sent');
+      }
     },
   };
 }

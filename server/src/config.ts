@@ -23,8 +23,8 @@ export type Config = {
 };
 
 export type MailConfig =
-  /** Sends through any SMTP service (Resend, Postmark, Amazon SES, Brevo, ...). */
-  | { transport: 'smtp'; from: string; smtpUrl: string }
+  /** Sends through Resend's email API (resend.com). baseUrl is only for tests. */
+  | { transport: 'resend'; from: string; apiKey: string; baseUrl?: string }
   /** Prints sign-in links to the log instead of emailing them. For local testing only. */
   | { transport: 'log'; from: string };
 
@@ -49,15 +49,18 @@ export function readConfig(env: NodeJS.ProcessEnv = process.env): Config {
   const secret = required('BETTER_AUTH_SECRET');
   if (secret && secret.length < 32) problems.push('BETTER_AUTH_SECRET must be at least 32 characters');
 
-  const transport = env.MAIL_TRANSPORT?.trim() || 'smtp';
+  const transport = env.MAIL_TRANSPORT?.trim() || 'resend';
   const from = required('MAIL_FROM');
   let mail: MailConfig;
   if (transport === 'log') {
     mail = { transport: 'log', from };
-  } else if (transport === 'smtp') {
-    mail = { transport: 'smtp', from, smtpUrl: required('SMTP_URL') };
+  } else if (transport === 'resend') {
+    const apiKey = required('RESEND_API_KEY');
+    if (apiKey && !apiKey.startsWith('re_')) problems.push('RESEND_API_KEY should start with re_');
+    const baseUrl = env.RESEND_BASE_URL?.trim() || undefined;
+    mail = { transport: 'resend', from, apiKey, baseUrl };
   } else {
-    problems.push(`MAIL_TRANSPORT must be smtp or log, not ${transport}`);
+    problems.push(`MAIL_TRANSPORT must be resend or log, not ${transport}`);
     mail = { transport: 'log', from };
   }
 

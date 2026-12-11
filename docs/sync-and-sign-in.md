@@ -6,7 +6,7 @@ Everything runs on the Linux desktop that already serves the web app:
 
 - **`server/`** is one small Node process. It runs [Better Auth](https://www.better-auth.com) (open source, MIT) with its magic-link plugin for sign-in, and TinyBase's WebSocket sync server for the task lists. It keeps two SQLite files: `auth.db` (accounts and sessions) and `sync.db` (everyone's lists).
 - **Caddy** serves the web app as before and passes `/api/*`, `/sync/*` and the two files under `/.well-known/` to the server on `127.0.0.1:8048`. The web app, the sign-in API and sync share one address, so there is no cross-site setup.
-- **An email sending service** delivers the sign-in emails, through its SMTP details.
+- **[Resend](https://resend.com)** delivers the sign-in emails, through its API and official Node library.
 
 Until `extra.serverUrl` in `app.json` is a real address, the app hides sign-in everywhere and works as before.
 
@@ -25,20 +25,18 @@ Put it in four places:
 
 The `app.json` changes only reach the phones in a new store build (step 6).
 
-## 2. Choose an email service
+## 2. Set up Resend for the sign-in emails
 
-Any service with SMTP works; the server only needs `SMTP_URL` and `MAIL_FROM`. Each one asks you to add a few DNS records (SPF and DKIM) to the domain you send from, so that sign-in emails don't land in spam.
+The server sends each sign-in email through Resend's API. Resend's free plan covers 3,000 emails a month and 100 a day (from its pricing page on December 11, 2026), and each sign-in is one email.
 
-| Service | Free | Paid from | Notes |
-|---|---|---|---|
-| **Resend** (recommended) | 3,000 a month, 100 a day | $20/month for 50,000 | Quick to set up, SMTP on the free plan. |
-| Postmark | 100 a month | $15/month for 10,000 | Known for fast, reliable delivery of this kind of email. |
-| Amazon SES | Covered by new AWS account credits | About $0.10 per 1,000 | Cheapest at volume. You must ask AWS to lift the sending limits first, and the setup is more work. |
-| Brevo | 300 a day | $9/month | A marketing-email company with a transactional SMTP service. |
+1. **Make an account** at resend.com.
+2. **Add a sending domain.** Use a subdomain of your domain, such as `mail.yourdomain.com`, as Resend recommends: it keeps the sign-in emails' reputation separate from any other mail on the domain. Resend shows a few DNS records (DKIM, and SPF for the subdomain). Add them at your DNS provider and wait for Resend to show the domain as verified. Adding a DMARC record is optional and helps the emails reach inboxes.
+3. **Make an API key** under API Keys with **Sending access** only, limited to that domain. Resend shows it once, so put it straight into `RESEND_API_KEY` in `/etc/life-flow/server.env` (step 3).
+4. **Set `MAIL_FROM`** to an address on that domain, such as `Life flow <sign-in@mail.yourdomain.com>`. It doesn't need a mailbox.
 
-Prices are from each service's pricing page on December 11, 2026. Each sign-in is one email, so the free plans cover a lot of sign-ins. Start on Resend's free plan; switching later is only a change to `SMTP_URL` and `MAIL_FROM`.
+Until the domain is verified, Resend refuses the emails. The app then says the email couldn't be sent, and the server's log (`journalctl -u life-flow-server`) shows Resend's reason.
 
-`server/.env.example` shows the `SMTP_URL` for Resend, Postmark and SES. Characters such as `/ + =` in an API key must be URL-encoded (`%2F %2B %3D`).
+Resend's Node library is the only code that knows about the email service (`server/src/mail.ts`). Moving to another service means changing that one function to call its library.
 
 ## 3. Install the server
 
@@ -48,7 +46,7 @@ On the desktop, in the checkout of this repo (with mise, or Node 22.18 or newer 
 # Settings and secrets, readable only by root. systemd reads the file before starting the server.
 sudo mkdir -p /etc/life-flow
 sudo install -m 600 server/.env.example /etc/life-flow/server.env
-sudoedit /etc/life-flow/server.env      # PUBLIC_URL, BETTER_AUTH_SECRET, SMTP_URL, MAIL_FROM, ...
+sudoedit /etc/life-flow/server.env      # PUBLIC_URL, BETTER_AUTH_SECRET, RESEND_API_KEY, MAIL_FROM, ...
 openssl rand -base64 32                 # a value for BETTER_AUTH_SECRET
 
 # Code, packages and a copy of Node in /srv/life-flow-server

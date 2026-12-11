@@ -15,13 +15,12 @@
   "dependencies": {
     "@better-auth/expo": "1.7.30",
     "better-auth": "1.7.30",
-    "nodemailer": "^10.6.6",
+    "resend": "^6.43.2",
     "tinybase": "^10.1.0",
     "ws": "^8.23.2"
   },
   "devDependencies": {
     "@types/node": "^22.20.8",
-    "@types/nodemailer": "^8.0.2",
     "@types/ws": "^8.18.0",
     "typescript": "~6.0.3"
   }
