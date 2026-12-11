@@ -21,6 +21,17 @@
         "buildType": "apk"
       }
     },
+    "e2e-simulator": {
+      "extends": "base",
+      "channel": "e2e",
+      "distribution": "internal",
+      "ios": {
+        "simulator": true
+      },
+      "android": {
+        "buildType": "apk"
+      }
+    },
     "production": {
       "extends": "base",
       "channel": "production",

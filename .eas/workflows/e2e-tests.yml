@@ -1,0 +1,39 @@
+# Builds the iOS Simulator app and runs the end-to-end tests in tests/ against it
+# on an Expo Simulators cloud iOS Simulator (billed per session minute).
+# It has no automatic trigger: start it from the Workflows tab on expo.dev
+# or with `bunx eas-cli workflow:run e2e-tests.yml`.
+name: e2e tests
+
+on:
+  workflow_dispatch: {}
+
+jobs:
+  build_ios:
+    name: Build iOS Simulator app
+    type: build
+    params:
+      platform: ios
+      profile: e2e-simulator
+
+  e2e_ios:
+    name: Run e2e tests on Expo Simulators
+    needs: [build_ios]
+    steps:
+      - uses: eas/checkout
+
+      - uses: eas/install_node_modules
+
+      # Each job has an EXPO_TOKEN already, which @e2e-dev/eas uses to start and stop the session.
+      - name: Run e2e
+        env:
+          E2E_IOS_BUILD_ID: ${{ needs.build_ios.outputs.build_id }}
+        run: npx e2e run --config e2e.eas.config.ts --target ios
+
+      - uses: eas/upload_artifact
+        if: ${{ always() }}
+        with:
+          type: other
+          name: e2e-report
+          path: |
+            .e2e/report.json
+            .e2e/artifacts/**/*
