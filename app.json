@@ -81,7 +81,8 @@
           "enableAndroid": true
         }
       ],
-      "expo-background-task"
+      "expo-background-task",
+      "expo-observe"
     ],
     "experiments": {
       "typedRoutes": true

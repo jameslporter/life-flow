@@ -1,0 +1,64 @@
+# Runs the end-to-end tests in tests/ on an Expo Simulators cloud Android Emulator
+# (billed per session minute).
+# It reuses an e2e-simulator build whose native fingerprint matches this commit,
+# and only builds a new one when native code changed. A store build can't be
+# installed on a simulator or emulator, so this uses the e2e-simulator profile.
+# It has no automatic trigger: start it from the Workflows tab on expo.dev
+# or with `bunx eas-cli workflow:run e2e-tests-android.yml`.
+name: e2e tests (Android)
+
+on:
+  workflow_dispatch: {}
+
+jobs:
+  fingerprint:
+    name: Fingerprint
+    type: fingerprint
+    # Internal builds use the preview environment, so the hashes match theirs.
+    environment: preview
+
+  get_android_build:
+    name: Find a matching Android build
+    needs: [fingerprint]
+    type: get-build
+    params:
+      platform: android
+      profile: e2e-simulator
+      fingerprint_hash: ${{ needs.fingerprint.outputs.android_fingerprint_hash }}
+      wait_for_in_progress: true
+
+  build_android:
+    name: Build Android app
+    needs: [get_android_build]
+    if: ${{ !needs.get_android_build.outputs.build_id }}
+    type: build
+    params:
+      platform: android
+      profile: e2e-simulator
+
+  e2e_android:
+    name: Run e2e tests on Expo Simulators
+    needs: [get_android_build]
+    after: [build_android]
+    if: ${{ needs.get_android_build.outputs.build_id || after.build_android.status == 'success' }}
+    steps:
+      - uses: eas/checkout
+
+      - uses: eas/install_node_modules
+
+      # Each job has an EXPO_TOKEN already, which @e2e-dev/eas uses to start and stop the session.
+      - name: Run e2e
+        run: |
+          BUILD_ID="${{ needs.get_android_build.outputs.build_id }}"
+          if [ -z "$BUILD_ID" ]; then BUILD_ID="${{ after.build_android.outputs.build_id }}"; fi
+          echo "Testing build $BUILD_ID"
+          E2E_ANDROID_BUILD_ID="$BUILD_ID" npx e2e run --config e2e.eas.config.ts --target android
+
+      - uses: eas/upload_artifact
+        if: ${{ always() }}
+        with:
+          type: other
+          name: e2e-report
+          path: |
+            .e2e/report.json
+            .e2e/artifacts/**/*
