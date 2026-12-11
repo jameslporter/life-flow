@@ -1,11 +1,26 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 
+import { type Account, loadAccount, saveAccount, saveMergedTaskIds, takeMergedTaskIds } from './account';
+import { getAuthClient } from './authClient';
 import * as data from './data';
-import type { Completions, Db, DoneChange, TaskInput } from './data';
-import { DEFAULT_SETTINGS, loadSettings, saveSettings, Settings } from './persist';
+import type { Completions, Db, DoneChange, Scope, TaskInput } from './data';
+import { DEFAULT_SETTINGS, loadSettings, markLegacyImported, saveSettings, Settings } from './persist';
+import { startServerSync, type SyncStatus } from './serverSync';
+import { syncAvailable } from './serverUrl';
 import type { Group, Task } from './types';
 
+export type { Account } from './account';
 export type { Settings } from './persist';
+export type { SyncStatus } from './serverSync';
+
+/** Why a sign-in or account action failed, in words for the person. */
+export class AccountError extends Error {
+  readonly code?: string;
+  constructor(message: string, code?: string) {
+    super(message);
+    this.code = code;
+  }
+}
 
 type Store = {
   ready: boolean;
@@ -26,6 +41,18 @@ type Store = {
   /** Re-read saved data, e.g. after a background refresh changed it. */
   reload: () => Promise<void>;
   isDone: (taskId: string, day: string) => boolean;
+
+  /** Whether this build has a sync server to sign in to. */
+  syncAvailable: boolean;
+  /** Who is signed in on this device, or null. */
+  account: Account | null;
+  syncStatus: SyncStatus;
+  /** Emails a sign-in link. */
+  requestSignInLink: (email: string) => Promise<void>;
+  /** Finishes signing in with the token from an emailed link. */
+  finishSignIn: (token: string) => Promise<Account>;
+  signOut: () => Promise<void>;
+  deleteAccount: () => Promise<void>;
 };
 
 const StoreContext = createContext<Store | null>(null);
@@ -36,38 +63,126 @@ function snapshot(db: Db): Snapshot {
   return { tasks: data.readTasks(db.store), completions: data.readCompletions(db.store) };
 }
 
+/** Web: tells other open tabs to reload after signing in or out, so they open the same copy. */
+const ACCOUNT_CHANNEL = 'life-flow/account';
+function tellOtherTabs() {
+  if (typeof BroadcastChannel === 'undefined') return;
+  const channel = new BroadcastChannel(ACCOUNT_CHANNEL);
+  channel.postMessage('changed');
+  channel.close();
+}
+
+type AuthError = { code?: string; message?: string; status?: number } | null | undefined;
+
+function errorMessage(error: AuthError, fallback: string) {
+  switch (error?.code) {
+    case 'INVALID_TOKEN':
+      return 'This sign-in link has expired or was already used. Ask for a new one.';
+    case 'SESSION_EXPIRED':
+      return 'For your safety, deleting your account needs a sign-in from the last day.';
+  }
+  if (error?.status === 429) return 'Too many tries. Wait a minute and try again.';
+  return fallback;
+}
+
 export function StoreProvider({ children }: { children: React.ReactNode }) {
+  // undefined until the saved account has been read.
+  const [account, setAccount] = useState<Account | null | undefined>(undefined);
   const [db, setDb] = useState<Db | null>(null);
   const [snap, setSnap] = useState<Snapshot>({ tasks: [], completions: {} });
   const [savedSettings, setSavedSettings] = useState<Partial<Settings> | null>(null);
   const [openFailed, setOpenFailed] = useState(false);
+  const [syncStatus, setSyncStatus] = useState<SyncStatus>('off');
+  const canSync = syncAvailable();
+
+  const scope: Scope | undefined = account === undefined ? undefined : (account?.userId ?? null);
 
   useEffect(() => {
+    Promise.all([loadAccount(), loadSettings()]).then(([a, s]) => {
+      setAccount(a);
+      setSavedSettings(s);
+    });
+    if (typeof BroadcastChannel === 'undefined') return;
+    const channel = new BroadcastChannel(ACCOUNT_CHANNEL);
+    channel.onmessage = () => location.reload();
+    return () => channel.close();
+  }, []);
+
+  // Open the signed-in account's copy, or the device's own when signed out.
+  useEffect(() => {
+    if (scope === undefined) return;
     let cancelled = false;
     let removeListener: (() => void) | undefined;
-    (async () => {
-      const [opened, loadedSettings] = await Promise.all([data.openDb(), loadSettings()]);
-      if (cancelled) return;
-      const listenerId = opened.store.addDidFinishTransactionListener(() => setSnap(snapshot(opened)));
-      removeListener = () => opened.store.delListener(listenerId);
-      setSnap(snapshot(opened));
-      setSavedSettings(loadedSettings);
-      setDb(opened);
-    })().catch((e) => {
-      console.warn('[life-flow] Opening data failed', e);
-      if (!cancelled) setOpenFailed(true);
-    });
+    data
+      .openDb(scope)
+      .then((opened) => {
+        if (cancelled) return;
+        const listenerId = opened.store.addDidFinishTransactionListener(() => setSnap(snapshot(opened)));
+        removeListener = () => opened.store.delListener(listenerId);
+        setSnap(snapshot(opened));
+        setOpenFailed(false);
+        setDb(opened);
+      })
+      .catch((e) => {
+        console.warn('[life-flow] Opening data failed', e);
+        if (!cancelled) setOpenFailed(true);
+      });
     return () => {
       cancelled = true;
       removeListener?.();
     };
+  }, [scope]);
+
+  // The open copy, for the account actions below (which run outside render).
+  const dbRef = useRef(db);
+  useEffect(() => {
+    dbRef.current = db;
+  }, [db]);
+
+  /** Deletes the account's copy from this device (it stays on the server) and goes back to the signed-out copy. */
+  const leaveAccount = useCallback(async () => {
+    const current = dbRef.current;
+    setSyncStatus('off');
+    setDb(null);
+    if (current && current.scope !== null) await data.closeDb(current, { deleteSaved: true });
+    await saveAccount(null);
+    setAccount(null);
+    tellOtherTabs();
   }, []);
+
+  // Keep the account's copy in step with the server while the app is open.
+  useEffect(() => {
+    if (!db || !account || db.scope !== account.userId || !canSync) return;
+    const userId = account.userId;
+    return startServerSync({
+      store: db.store,
+      userId,
+      listId: data.PERSONAL_LIST,
+      onStatus: (status) => {
+        setSyncStatus(status);
+        // Deleted from another device: nothing is left to sync, so this one signs out too.
+        if (status === 'deleted') {
+          getAuthClient().signOut().catch(() => {});
+          leaveAccount();
+        }
+      },
+      onFirstSync: async () => {
+        const ids = await takeMergedTaskIds(userId);
+        if (ids.length > 0) data.dropDuplicateStarters(db.store, ids);
+      },
+      checkSession: async () => {
+        const { data: session } = await getAuthClient().getSession();
+        return !!session;
+      },
+    });
+  }, [db, account, canSync, leaveAccount]);
 
   useEffect(() => {
     if (savedSettings) saveSettings(savedSettings).catch(() => {});
   }, [savedSettings]);
 
   const ready = db !== null && savedSettings !== null;
+  const by = db?.scope ?? 'local';
 
   const addTask = useCallback<Store['addTask']>((input) => db && void data.addTask(db.store, input), [db]);
   const updateTask = useCallback<Store['updateTask']>((id, input) => db && data.updateTask(db.store, id, input), [db]);
@@ -76,14 +191,14 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     (group, from, to) => db && data.moveTask(db.store, group, from, to),
     [db]
   );
-  const setDone = useCallback<Store['setDone']>((changes) => db && data.applyDone(db.store, changes), [db]);
+  const setDone = useCallback<Store['setDone']>((changes) => db && data.applyDone(db.store, changes, by), [db, by]);
   const toggleDone = useCallback<Store['toggleDone']>(
     (taskId, day) => {
       if (!db) return;
       const done = db.store.getCell('checks', data.checkId(taskId, day), 'state') === 'done';
-      data.applyDone(db.store, [{ taskId, day, done: !done }]);
+      data.applyDone(db.store, [{ taskId, day, done: !done }], by);
     },
-    [db]
+    [db, by]
   );
 
   const reload = useCallback<Store['reload']>(async () => {
@@ -95,6 +210,62 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const updateSettings = useCallback<Store['updateSettings']>((input) => {
     setSavedSettings((s) => ({ ...s, ...input }));
   }, []);
+
+  const requestSignInLink = useCallback<Store['requestSignInLink']>(async (email) => {
+    const { error } = await getAuthClient().signIn.magicLink({ email: email.trim() });
+    if (error) throw new AccountError(errorMessage(error, 'The sign-in email couldn’t be sent. Try again.'), error.code);
+  }, []);
+
+  const finishSignIn = useCallback<Store['finishSignIn']>(async (token) => {
+    const { data: result, error } = await getAuthClient().magicLink.verify({
+      // A failed link reports why as JSON from the server instead of redirecting to a page.
+      query: { token, errorCallbackURL: '/api/sign-in-error' },
+    });
+    const user = (result as { user?: { id: string; email: string } } | null)?.user;
+    if (error || !user) {
+      throw new AccountError(errorMessage(error, 'Signing in didn’t work. Ask for a new link.'), error?.code);
+    }
+    const next: Account = { userId: user.id, email: user.email };
+    const current = dbRef.current;
+    if (current?.scope === next.userId) {
+      await saveAccount(next);
+      setAccount(next);
+      return next;
+    }
+
+    setSyncStatus('off');
+    setDb(null);
+    const target = await data.openDb(next.userId);
+    if (current && current.scope === null) {
+      // First sign-in on this device: bring its tasks into the account. Syncing then merges
+      // them with what the account already has, keeping the newest edit of everything.
+      data.mergeInto(target.store, current.store);
+      await target.persister.save();
+      await saveMergedTaskIds(next.userId, data.readTasks(current.store).map((t) => t.id));
+      // The signed-out copy now lives in the account, so it isn't kept twice.
+      await markLegacyImported();
+      await data.closeDb(current, { deleteSaved: true });
+    } else if (current) {
+      // Switching accounts: the other account's tasks stay on the server, not on this device.
+      await data.closeDb(current, { deleteSaved: true });
+    }
+    await saveAccount(next);
+    setAccount(next);
+    tellOtherTabs();
+    return next;
+  }, []);
+
+  const signOut = useCallback<Store['signOut']>(async () => {
+    await getAuthClient().signOut().catch(() => {});
+    await leaveAccount();
+  }, [leaveAccount]);
+
+  const deleteAccount = useCallback<Store['deleteAccount']>(async () => {
+    const { error } = await getAuthClient().deleteUser();
+    if (error) throw new AccountError(errorMessage(error, 'Your account couldn’t be deleted. Try again.'), error.code);
+    await getAuthClient().signOut().catch(() => {});
+    await leaveAccount();
+  }, [leaveAccount]);
 
   const settings = useMemo<Settings>(() => ({ ...DEFAULT_SETTINGS, ...savedSettings }), [savedSettings]);
 
@@ -119,8 +290,36 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       setDone,
       reload,
       isDone,
+      syncAvailable: canSync,
+      account: account ?? null,
+      syncStatus,
+      requestSignInLink,
+      finishSignIn,
+      signOut,
+      deleteAccount,
     }),
-    [ready, openFailed, snap, settings, updateSettings, addTask, updateTask, deleteTask, moveTask, toggleDone, setDone, reload, isDone]
+    [
+      ready,
+      openFailed,
+      snap,
+      settings,
+      updateSettings,
+      addTask,
+      updateTask,
+      deleteTask,
+      moveTask,
+      toggleDone,
+      setDone,
+      reload,
+      isDone,
+      canSync,
+      account,
+      syncStatus,
+      requestSignInLink,
+      finishSignIn,
+      signOut,
+      deleteAccount,
+    ]
   );
 
   return <StoreContext.Provider value={value}>{children}</StoreContext.Provider>;

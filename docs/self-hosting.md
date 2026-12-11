@@ -57,10 +57,12 @@ The app stores list the privacy policy at `https://jameslporter.github.io/life-f
 
 ## Things to know
 
-- **Any number of tabs.** Every open tab saves to the same IndexedDB database, and the tabs pass each other their edits as they happen, so they stay in step.
+- **Any number of tabs.** Every open tab saves to the same IndexedDB database, and the tabs pass each other their edits as they happen, so they stay in step. Signing in or out in one tab reloads the others.
 - **Data belongs to the site.** The browser keeps the data per site address, so tasks saved on the old GitHub Pages address don't appear on the new one.
 - **Old data.** On first launch the app still imports the v1 data (from before TinyBase) if that browser has it for this site.
 
-## Sync (phase 2, not built yet)
+## Sync and sign-in
 
-TinyBase's WebSocket sync server (`createWsServer` from `tinybase/synchronizers/synchronizer-ws-server`, with the `ws` package) runs on Node as a long-running process, so it can run on the same desktop. The commented `/sync/*` block in the Caddy example shows where it would go: same address, so the app connects to `wss://<your address>/sync/<list id>` with no cross-origin setup. Both tunnels and Caddy carry WebSockets.
+People can sign in by email to sync their tasks between devices. That runs as a second process on the same desktop, behind the same Caddy and address: see [sync-and-sign-in.md](sync-and-sign-in.md). It also covers running several apps on the desktop side by side.
+
+Until `extra.serverUrl` in `app.json` is set to the real address, sign-in stays hidden and the web app only needs the static files above.

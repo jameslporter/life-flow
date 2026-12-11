@@ -10,6 +10,7 @@ The web version is self-hosted; see [docs/self-hosting.md](docs/self-hosting.md)
 - Week strip to look at any day this week
 - Add, edit, and delete tasks; choose Weekdays, All week, or specific days
 - Data saved on the device through TinyBase: SQLite (expo-sqlite) on the phones, IndexedDB on the web
+- Optional sign-in by emailed link to sync tasks across phones and the web ([docs/sync-and-sign-in.md](docs/sync-and-sign-in.md))
 
 ## Develop
 
@@ -20,13 +21,20 @@ bun run typecheck
 bun run export:web # static web build in dist/
 ```
 
-Routes live in `src/app/`, shared code in `src/lib/` and `src/components/`.
+Routes live in `src/app/`, shared code in `src/lib/` and `src/components/`. The sync and sign-in server is its own package in `server/`:
+
+```bash
+cd server
+bun install
+bun run test       # node --test, needs Node 22.18 or newer
+bun run typecheck
+```
 
 This app uses native modules (`expo-widgets`, `expo-background-task`, `modules/widget-props`) that aren't in Expo Go, so `bun start` needs a development build installed on the simulator/device/emulator — see below.
 
 ## Deploy
 
-The web app is a static export served by Caddy on a Linux desktop at home. It needs HTTPS so the store listings can link to its privacy page. [docs/self-hosting.md](docs/self-hosting.md) walks through the setup, including a tunnel or your own domain for HTTPS, `deploy/Caddyfile.example` is the Caddy config, and `scripts/update-web.sh` builds the site and copies it into place. `.github/workflows/web.yml` checks that the export builds on every pull request and push to `main`.
+The web app is a static export served by Caddy on a Linux desktop at home. It needs HTTPS so the store listings can link to its privacy page. [docs/self-hosting.md](docs/self-hosting.md) walks through the setup, including a tunnel or your own domain for HTTPS, `deploy/Caddyfile.example` is the Caddy config, and `scripts/update-web.sh` builds the site and copies it into place. `.github/workflows/web.yml` checks that the export builds on every pull request and push to `main`. The sync and sign-in server runs next to it as a systemd service; [docs/sync-and-sign-in.md](docs/sync-and-sign-in.md) has the setup, and `.github/workflows/server.yml` runs its tests.
 
 ## Development builds (CNG)
 

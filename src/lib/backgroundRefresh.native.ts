@@ -3,6 +3,7 @@ import * as TaskManager from 'expo-task-manager';
 import { AppState } from 'react-native';
 
 import { glanceChanges, pushWidget, syncActivity } from './glance';
+import { loadAccount } from './account';
 import { applyDone, openDb, readCompletions, readTasks } from './data';
 
 const TASK = 'life-flow-refresh';
@@ -13,13 +14,16 @@ TaskManager.defineTask(TASK, async () => {
   try {
     // While the app is open, GlanceSync keeps everything up to date.
     if (AppState.currentState === 'active') return BackgroundTask.BackgroundTaskResult.Success;
-    const { store, persister } = await openDb();
+    // The signed-in account's copy, or the device's own. Syncing with the server waits
+    // until the app is next opened.
+    const account = await loadAccount();
+    const { store, persister } = await openDb(account?.userId ?? null);
     // Pick up anything saved since this runtime last read the database.
     await persister.load();
 
     const changes = await glanceChanges();
     if (changes.length > 0) {
-      applyDone(store, changes);
+      applyDone(store, changes, account?.userId ?? 'local');
       await persister.save();
     }
 

@@ -4,7 +4,6 @@
 # /etc/caddy/Caddyfile; reload with `sudo systemctl reload caddy`.
 
 (life_flow) {
-	root * /srv/life-flow
 	encode zstd gzip
 
 	header {
@@ -12,30 +11,37 @@
 		Referrer-Policy "strict-origin-when-cross-origin"
 	}
 
-	# Bundles and assets have a content hash in their names, so they never change.
-	# HTML, the favicon and everything else is checked on every load.
-	@hashed path /_expo/static/* /assets/*
-	header @hashed Cache-Control "public, max-age=31536000, immutable"
-	@unhashed not path /_expo/static/* /assets/*
-	header @unhashed Cache-Control "no-cache"
-
-	# Phase 2 (not built yet): the TinyBase sync server, a long-running Node process
-	# on this machine. Caddy proxies WebSockets with no extra settings.
-	# handle /sync/* {
-	# 	reverse_proxy 127.0.0.1:8048
-	# }
-
-	# Expo Router exports one HTML file per route: /tasks -> tasks.html.
-	# /task/<id> has a single page for every id, task/[id].html (task/new.html is its own).
-	@taskDetail {
-		path_regexp ^/task/[^/]+$
-		not file {path}.html
+	# The sync and sign-in server (server/ in this repo), a Node process on this
+	# machine. See docs/sync-and-sign-in.md. Caddy passes WebSockets through as they are.
+	# Leave this block out if you only serve the web app.
+	@server path /api/* /sync/* /.well-known/apple-app-site-association /.well-known/assetlinks.json
+	handle @server {
+		reverse_proxy 127.0.0.1:8048
 	}
-	rewrite @taskDetail /task/[id].html
-	try_files {path} {path}.html {path}/index.html
-	file_server
+
+	handle {
+		root * /srv/life-flow
+
+		# Bundles and assets have a content hash in their names, so they never change.
+		# HTML, the favicon and everything else is checked on every load.
+		@hashed path /_expo/static/* /assets/*
+		header @hashed Cache-Control "public, max-age=31536000, immutable"
+		@unhashed not path /_expo/static/* /assets/*
+		header @unhashed Cache-Control "no-cache"
+
+		# Expo Router exports one HTML file per route: /tasks -> tasks.html.
+		# /task/<id> has a single page for every id, task/[id].html (task/new.html is its own).
+		@taskDetail {
+			path_regexp ^/task/[^/]+$
+			not file {path}.html
+		}
+		rewrite @taskDetail /task/[id].html
+		try_files {path} {path}.html {path}/index.html
+		file_server
+	}
 
 	handle_errors 404 {
+		root * /srv/life-flow
 		rewrite * /+not-found.html
 		file_server
 	}

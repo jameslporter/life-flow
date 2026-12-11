@@ -14,7 +14,7 @@ import { DAY_SHORT, GROUPS } from '@/lib/types';
 
 export default function Today() {
   const theme = useTheme();
-  const { ready, openFailed, tasks, isDone, toggleDone } = useStore();
+  const { ready, openFailed, tasks, isDone, toggleDone, syncAvailable, account, syncStatus } = useStore();
   const today = useToday();
   const [selected, setSelected] = useState(today);
   // When the day rolls over, jump back to today so the screen matches the
@@ -154,6 +154,22 @@ export default function Today() {
               </View>
             );
           })}
+
+        {ready && syncAvailable && (
+          <Link href="/account" asChild>
+            <Pressable style={styles.syncLink} accessibilityRole="link">
+              <Text style={{ color: account && syncStatus !== 'signed-out' ? theme.muted : theme.primary, fontSize: 14 }}>
+                {!account
+                  ? 'Sign in to sync your tasks across your devices ›'
+                  : syncStatus === 'signed-out'
+                    ? 'Sign in again to keep syncing ›'
+                    : syncStatus === 'offline'
+                      ? `Offline, changes will sync later · ${account.email} ›`
+                      : `Synced · ${account.email} ›`}
+              </Text>
+            </Pressable>
+          </Link>
+        )}
       </Screen>
     </>
   );
@@ -173,4 +189,5 @@ const styles = StyleSheet.create({
   checkMark: { color: '#fff', fontWeight: '800', fontSize: 14 },
   taskTitle: { fontSize: 16 },
   edit: { paddingHorizontal: 14, paddingVertical: 14 },
+  syncLink: { alignItems: 'center', paddingVertical: 8 },
 });

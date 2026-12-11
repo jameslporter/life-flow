@@ -1,18 +1,28 @@
 import { generateKeyBetween, generateNKeysBetween } from 'fractional-indexing';
 import { createMergeableStore, type MergeableStore } from 'tinybase/mergeable-store';
 
-import { loadLegacy, type LegacyData } from './persist';
-import { createListPersister, startTabSync } from './persister';
+import { loadLegacy, markLegacyImported, type LegacyData } from './persist';
+import { createListPersister, deleteListStorage, startTabSync } from './persister';
 import { ALL_WEEK, GROUPS, Group, Schedule, Task, WEEKDAYS } from './types';
 
 /**
  * Task data lives in TinyBase MergeableStores, one per list, saved to expo-sqlite on the
  * phones and to IndexedDB on the web (see persister.ts). A MergeableStore keeps a timestamp
- * for every cell, so open tabs, and later other devices, merge their edits cell by cell.
+ * for every cell, so open tabs and, once signed in, other devices (see serverSync.ts)
+ * merge their edits cell by cell.
  */
 
 /** Everyone's private list. Shared lists come later, each in its own store. */
 export const PERSONAL_LIST = 'personal';
+
+/**
+ * Whose copy of the data: a signed-in account's user id, or null on a device that isn't
+ * signed in. Each has its own saved copy, so signing out never leaves deletions behind
+ * that a later sign-in could sync to the account.
+ */
+export type Scope = string | null;
+
+export const storageKey = (scope: Scope, listId: string) => (scope ? `${scope}/${listId}` : listId);
 
 export const TABLES_SCHEMA = {
   tasks: {
@@ -30,7 +40,7 @@ export const TABLES_SCHEMA = {
     taskId: { type: 'string', default: '' },
     day: { type: 'string', default: '' },
     state: { type: 'string', default: 'open' },
-    /** Who checked it: a user id once accounts exist, 'local' until then. */
+    /** Who checked it: the account's user id when signed in, 'local' otherwise. */
     by: { type: 'string', default: 'local' },
     /** When it was checked, in ms. */
     at: { type: 'number', default: 0 },
@@ -50,37 +60,68 @@ export type DoneChange = { taskId: string; day: string; done: boolean };
 
 export type TaskInput = { title: string; group: Group; schedule: Schedule };
 
-export type Db = { store: MergeableStore; persister: Awaited<ReturnType<typeof createListPersister>> };
+type Persister = Awaited<ReturnType<typeof createListPersister>>;
+type TabSync = Awaited<ReturnType<typeof startTabSync>>;
 
-let opening: Promise<Db> | null = null;
+export type Db = { scope: Scope; store: MergeableStore; persister: Persister; tabSync: Promise<TabSync> };
 
-/** Opens the Personal list's store once per JS runtime: loads it, migrates or seeds it, then auto-saves. */
-export function openDb(): Promise<Db> {
-  opening ??= open().catch((e) => {
-    opening = null;
-    throw e;
-  });
-  return opening;
+const opening = new Map<string, Promise<Db>>();
+
+/**
+ * Opens a scope's Personal list once per JS runtime: loads it, migrates or seeds it, then
+ * auto-saves. Signed out, a new device gets the v1 data or the starter tasks. An account's
+ * copy starts empty: its tasks come from the device's merge on first sign-in and the server.
+ */
+export function openDb(scope: Scope): Promise<Db> {
+  const key = storageKey(scope, PERSONAL_LIST);
+  let promise = opening.get(key);
+  if (!promise) {
+    promise = open(scope).catch((e) => {
+      opening.delete(key);
+      throw e;
+    });
+    opening.set(key, promise);
+  }
+  return promise;
 }
 
-async function open(): Promise<Db> {
+async function open(scope: Scope): Promise<Db> {
+  const key = storageKey(scope, PERSONAL_LIST);
   const store = createMergeableStore();
   store.setSchema(TABLES_SCHEMA, VALUES_SCHEMA);
-  const persister = await createListPersister(store, PERSONAL_LIST);
+  const persister = await createListPersister(store, key);
   // Load before saving, so an empty in-memory store never overwrites saved data.
   await persister.load();
   if (!store.getValue('initialized')) {
-    const legacy = await loadLegacy();
+    const legacy = scope === null ? await loadLegacy() : null;
     store.transaction(() => {
       if (legacy) importLegacy(store, legacy);
-      else seed(store);
+      else if (scope === null) seed(store);
       store.setValue('initialized', true);
     });
+    if (legacy) await markLegacyImported();
   }
   await persister.startAutoSave();
   // Not awaited: with no other tab open, the first sync waits for a reply that never comes.
-  startTabSync(store, PERSONAL_LIST).catch((e) => console.warn('[life-flow] Tab sync failed', e));
-  return { store, persister };
+  const tabSync = startTabSync(store, key).catch((e) => {
+    console.warn('[life-flow] Tab sync failed', e);
+    return undefined;
+  });
+  return { scope, store, persister, tabSync };
+}
+
+/** Stops saving a scope's list. With `deleteSaved`, also removes its saved copy from the device. */
+export async function closeDb(db: Db, { deleteSaved = false } = {}) {
+  const key = storageKey(db.scope, PERSONAL_LIST);
+  opening.delete(key);
+  await (await db.tabSync)?.destroy();
+  await db.persister.destroy();
+  if (deleteSaved) await deleteListStorage(key);
+}
+
+/** Copies everything in `from` into `into`, keeping the newest edit of every cell. */
+export function mergeInto(into: MergeableStore, from: MergeableStore) {
+  into.applyMergeableChanges(from.getMergeableContent());
 }
 
 /** A UUIDv7: time ordered, so ids made on different devices never collide and sort by creation. */
@@ -213,7 +254,7 @@ function safeKeyBetween(a: string | null, b: string | null) {
 export const checkId = (taskId: string, day: string) => `${taskId}|${day}`;
 
 /** Applies check-offs from the app, widgets or Live Activity. Unchanged ones are skipped. */
-export function applyDone(store: MergeableStore, changes: DoneChange[], now = Date.now()) {
+export function applyDone(store: MergeableStore, changes: DoneChange[], by = 'local', now = Date.now()) {
   if (changes.length === 0) return;
   store.transaction(() => {
     for (const { taskId, day, done } of changes) {
@@ -221,7 +262,7 @@ export function applyDone(store: MergeableStore, changes: DoneChange[], now = Da
       const current = store.getCell('checks', id, 'state') ?? 'open';
       const next = done ? 'done' : 'open';
       if (current === next) continue;
-      store.setRow('checks', id, { taskId, day, state: next, by: 'local', at: now });
+      store.setRow('checks', id, { taskId, day, state: next, by, at: now });
     }
   });
 }
@@ -249,14 +290,59 @@ function importLegacy(store: MergeableStore, legacy: LegacyData) {
   }
 }
 
+/** The tasks a new, signed-out device starts with. */
+export const STARTER_TASKS: [title: string, group: Group, days: number[]][] = [
+  ['Drink a glass of water', 'morning', ALL_WEEK],
+  ['Stretch for 5 minutes', 'morning', WEEKDAYS],
+  ['Review the day’s calendar', 'work', WEEKDAYS],
+  ['Pick the top 3 priorities', 'work', WEEKDAYS],
+  ['Plan tomorrow', 'evening', WEEKDAYS],
+  ['Read for 20 minutes', 'evening', ALL_WEEK],
+];
+
 function seed(store: MergeableStore) {
-  const starter: [string, Group, number[]][] = [
-    ['Drink a glass of water', 'morning', ALL_WEEK],
-    ['Stretch for 5 minutes', 'morning', WEEKDAYS],
-    ['Review the day’s calendar', 'work', WEEKDAYS],
-    ['Pick the top 3 priorities', 'work', WEEKDAYS],
-    ['Plan tomorrow', 'evening', WEEKDAYS],
-    ['Read for 20 minutes', 'evening', ALL_WEEK],
-  ];
-  starter.forEach(([title, group, days], i) => addTask(store, { title, group, schedule: { kind: 'weekly', days } }, Date.now() + i));
+  STARTER_TASKS.forEach(([title, group, days], i) =>
+    addTask(store, { title, group, schedule: { kind: 'weekly', days } }, Date.now() + i)
+  );
+}
+
+/** A starter task nobody has edited or checked off. */
+function isUntouchedStarter(store: MergeableStore, id: string) {
+  const row = store.getRow('tasks', id);
+  const matches = STARTER_TASKS.some(
+    ([title, group, days]) =>
+      row.title === title &&
+      row.group === group &&
+      row.scheduleKind === 'weekly' &&
+      row.days === [...days].sort().join('')
+  );
+  if (!matches) return false;
+  let checked = false;
+  store.forEachRow('checks', (checkId) => {
+    if (store.getCell('checks', checkId, 'taskId') === id) checked = true;
+  });
+  return !checked;
+}
+
+/**
+ * After a device's tasks are merged into an account that already had tasks, its own
+ * untouched starter tasks would show twice. Removes those of `deviceTaskIds` that are
+ * untouched starters with a same-named task from elsewhere in the same group.
+ */
+export function dropDuplicateStarters(store: MergeableStore, deviceTaskIds: string[]): number {
+  const fromDevice = new Set(deviceTaskIds);
+  const others = readTasks(store).filter((t) => !fromDevice.has(t.id));
+  let dropped = 0;
+  store.transaction(() => {
+    for (const id of deviceTaskIds) {
+      if (!store.hasRow('tasks', id) || !isUntouchedStarter(store, id)) continue;
+      const title = store.getCell('tasks', id, 'title');
+      const group = store.getCell('tasks', id, 'group');
+      if (others.some((t) => t.title === title && t.group === group)) {
+        store.delRow('tasks', id);
+        dropped++;
+      }
+    }
+  });
+  return dropped;
 }

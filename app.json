@@ -19,7 +19,10 @@
       "infoPlist": {
         "ITSAppUsesNonExemptEncryption": false,
         "RCTAsyncStorageExcludeFromBackup": false
-      }
+      },
+      "associatedDomains": [
+        "applinks:life-flow.example.com"
+      ]
     },
     "android": {
       "adaptiveIcon": {
@@ -30,7 +33,24 @@
       },
       "predictiveBackGestureEnabled": false,
       "allowBackup": true,
-      "package": "com.hackerswagger.lifeflow"
+      "package": "com.hackerswagger.lifeflow",
+      "intentFilters": [
+        {
+          "action": "VIEW",
+          "autoVerify": true,
+          "data": [
+            {
+              "scheme": "https",
+              "host": "life-flow.example.com",
+              "pathPrefix": "/auth/verify"
+            }
+          ],
+          "category": [
+            "BROWSABLE",
+            "DEFAULT"
+          ]
+        }
+      ]
     },
     "web": {
       "bundler": "metro",
@@ -81,12 +101,14 @@
           "enableAndroid": true
         }
       ],
-      "expo-background-task"
+      "expo-background-task",
+      "expo-secure-store"
     ],
     "experiments": {
       "typedRoutes": true
     },
     "extra": {
+      "serverUrl": "https://life-flow.example.com",
       "router": {
         "asyncRoutes": {
           "web": true

@@ -1,7 +1,8 @@
 import { Button, FieldGroup, Host, Text } from '@expo/ui';
 import { Linking } from 'react-native';
 
-const EFFECTIVE_DATE = 'November 9, 2026';
+// Update this when the version with accounts and sync goes live.
+const EFFECTIVE_DATE = 'December 11, 2026';
 const CONTACT_URL = 'https://github.com/jameslporter/life-flow/issues';
 
 /**
@@ -13,21 +14,32 @@ const SECTIONS: { title: string; body: string[] }[] = [
   {
     title: 'The short version',
     body: [
-      'Life flow keeps your data on your device (and in your phone’s own backup, if you have it turned on). There are no accounts, no servers and no tracking. We never collect, see, sell or share your data.',
+      'Life flow works without an account, and then your data stays on your device (and in your phone’s own backup, if you have it turned on).',
+      'If you choose to sign in, we keep your email address and your task list on our server so your tasks are the same on every device you sign in on. We use them only to run that sync. There is no tracking, and we never sell or share your data.',
     ],
   },
   {
-    title: 'What the app stores',
+    title: 'Without an account',
     body: [
-      'The tasks you create, the days you check them off and your settings (such as your reminder time) are saved on your device, in the app’s own storage. On the web version they are saved in your browser’s local storage.',
-      'Life flow has no backend: it never sends your data to us or to anyone else.',
+      'The tasks you create, the days you check them off and your settings (such as your reminder time) are saved on your device, in the app’s own storage. On the web version they are saved in your browser’s local storage. Nothing is sent to us or to anyone else.',
       'Backups: so you don’t lose your tasks when you change or reset your phone, the app lets your phone’s own backup include its data. On iPhone this is iCloud Backup or a backup to your computer; on Android it is your Google account backup or a device-to-device transfer. These backups are made and stored by Apple or Google under your account and their privacy terms, only if you have backup turned on. We never have access to them. You can turn backup off in your device’s settings.',
+    ],
+  },
+  {
+    title: 'With an account (optional)',
+    body: [
+      'Signing in is optional. You sign in with your email address: we email you a link that signs you in, so there is no password.',
+      'What we keep: your email address; your tasks and the days you checked them off, with the time of each change (so every device shows the same list); and a sign-in session for each device you sign in on, with the time it was made. Your reminder settings stay on each device.',
+      'When you first sign in, the tasks already on that device are added to your account.',
+      'Where it is kept: on a server we run ourselves. Sign-in emails are sent through an email delivery service, which receives your email address and the sign-in link only to deliver the email.',
+      'Your IP address is used for a short time to limit how many sign-in emails can be requested, and is not stored with your account.',
+      'Your tasks are sent over an encrypted connection and are stored on our server so they can sync. We look at them only if you ask us to help with a problem.',
     ],
   },
   {
     title: 'What we don’t collect',
     body: [
-      'We don’t collect personal information such as your name, email address, contacts, location or device identifiers.',
+      'Apart from your email address if you sign in, we don’t collect personal information such as your name, contacts, location or device identifiers.',
       'Life flow has no analytics, no advertising, no crash reporting services and no third-party tracking code. It does not track you across other apps or websites.',
     ],
   },
@@ -43,30 +55,33 @@ const SECTIONS: { title: string; body: string[] }[] = [
   },
   {
     title: 'Sharing and selling',
-    body: ['We don’t share, sell or transfer any data, because we never receive any.'],
+    body: [
+      'We don’t sell your data or share it with anyone for their own use. The only other company involved is the email delivery service that sends sign-in emails, as described above.',
+    ],
   },
   {
     title: 'Keeping and deleting your data',
     body: [
-      'Your data stays on your device until you delete it. You can delete individual tasks in the app, or remove everything by uninstalling the app. On the web, clearing this site’s data in your browser removes it.',
-      'If your phone’s backup is on, a copy may also be kept in that backup until you delete it through Apple or Google. Because we hold no copy of your data, we can’t recover it for you, and there is nothing for us to delete on request.',
+      'Without an account, your data stays on your device until you delete it. You can delete individual tasks in the app, or remove everything by uninstalling the app. On the web, clearing this site’s data in your browser removes it.',
+      'With an account, we keep your email address and tasks until you delete your account. You can do that at any time in the app, under Account and sync: it deletes your account, your sessions and your synced tasks from our server straight away, and signs out your other devices. Copies in our server backups are gone within 30 days. Signing out without deleting your account removes your tasks from that device only.',
+      'If your phone’s backup is on, a copy may also be kept in that backup until you delete it through Apple or Google.',
     ],
   },
   {
     title: 'Children',
     body: [
-      'Life flow is a general-audience app. It does not knowingly collect information from anyone, including children under 13.',
+      'Life flow is a general-audience app. It is not directed at children under 13, and we don’t knowingly create accounts for them.',
     ],
   },
   {
     title: 'Changes to this policy',
     body: [
-      'If this policy changes, the new version will be posted on this page with a new effective date. If the app ever starts collecting data, this policy will be updated before that happens.',
+      'If this policy changes, the new version will be posted on this page with a new effective date.',
     ],
   },
   {
     title: 'Contact',
-    body: ['Questions about this policy? Open an issue on the project’s GitHub page.'],
+    body: ['Questions about this policy, or about your account? Open an issue on the project’s GitHub page.'],
   },
 ];
 
