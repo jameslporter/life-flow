@@ -4,7 +4,7 @@
  * and docs/sync-and-sign-in.md.
  */
 export type Config = {
-  /** The public HTTPS address of the Life flow web app, e.g. https://life-flow.example.com. */
+  /** The public HTTPS address of the MindAll web app, e.g. https://life-flow.example.com. */
   publicUrl: string;
   host: string;
   port: number;
@@ -68,7 +68,7 @@ export function readConfig(env: NodeJS.ProcessEnv = process.env): Config {
   const port = Number(env.PORT ?? 8048);
   if (!Number.isInteger(port) || port < 0 || port > 65535) problems.push('PORT must be a port number');
 
-  if (problems.length > 0) throw new Error(`Life flow server settings:\n- ${problems.join('\n- ')}`);
+  if (problems.length > 0) throw new Error(`MindAll server settings:\n- ${problems.join('\n- ')}`);
 
   return {
     publicUrl,

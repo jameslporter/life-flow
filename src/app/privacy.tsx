@@ -14,7 +14,7 @@ const SECTIONS: { title: string; body: string[] }[] = [
   {
     title: 'The short version',
     body: [
-      'Life flow works without an account, and then your data stays on your device (and in your phone’s own backup, if you have it turned on).',
+      'MindAll works without an account, and then your data stays on your device (and in your phone’s own backup, if you have it turned on).',
       'If you choose to sign in, we keep your email address and your task list on our server so your tasks are the same on every device you sign in on. We use them only to run that sync. There is no tracking, and we never sell or share your data.',
     ],
   },
@@ -40,13 +40,13 @@ const SECTIONS: { title: string; body: string[] }[] = [
     title: 'What we don’t collect',
     body: [
       'Apart from your email address if you sign in, we don’t collect personal information such as your name, contacts, location or device identifiers.',
-      'Life flow has no analytics, no advertising, no crash reporting services and no third-party tracking code. It does not track you across other apps or websites.',
+      'MindAll has no analytics, no advertising, no crash reporting services and no third-party tracking code. It does not track you across other apps or websites.',
     ],
   },
   {
     title: 'Permissions',
     body: [
-      'Notifications: when you first open the app, Life flow asks to send notifications for the morning reminder, which is on by default. Reminders are scheduled on your device as local notifications; nothing is sent through a push server. On Android the same permission is used to pin the current part of your day’s tasks to your notifications so you can check them off there.',
+      'Notifications: when you first open the app, MindAll asks to send notifications for the morning reminder, which is on by default. Reminders are scheduled on your device as local notifications; nothing is sent through a push server. On Android the same permission is used to pin the current part of your day’s tasks to your notifications so you can check them off there.',
       'Live Activity (iPhone): when it is on (the default), your tasks for the current part of the day appear on the Lock Screen and in the Dynamic Island. This is shown by your device and is not sent anywhere.',
       'Home screen widget: the widget shows your tasks for the current part of the day. To do this the app shares your task list with its own widget through storage on your device.',
       'Background refresh: the app may run briefly in the background so the widget and reminders stay up to date. This happens on your device and makes no network requests.',
@@ -70,7 +70,7 @@ const SECTIONS: { title: string; body: string[] }[] = [
   {
     title: 'Children',
     body: [
-      'Life flow is a general-audience app. It is not directed at children under 13, and we don’t knowingly create accounts for them.',
+      'MindAll is a general-audience app. It is not directed at children under 13, and we don’t knowingly create accounts for them.',
     ],
   },
   {
@@ -90,7 +90,7 @@ export default function Privacy() {
     <Host style={{ flex: 1 }}>
       <FieldGroup>
         <FieldGroup.Section>
-          <Text textStyle={{ fontSize: 22, fontWeight: 'bold' }}>Life flow privacy policy</Text>
+          <Text textStyle={{ fontSize: 22, fontWeight: 'bold' }}>MindAll privacy policy</Text>
           <Text>{`Effective ${EFFECTIVE_DATE}`}</Text>
         </FieldGroup.Section>
         {SECTIONS.map((s) => (

@@ -22,7 +22,7 @@ const config = readConfig({
   DATA_DIR: dataDir,
   BETTER_AUTH_SECRET: 'test-secret-test-secret-test-secret-123',
   MAIL_TRANSPORT: 'log',
-  MAIL_FROM: 'Life flow <sign-in@example.com>',
+  MAIL_FROM: 'MindAll <sign-in@example.com>',
   APPLE_TEAM_ID: 'ABCDE12345',
   ANDROID_CERT_SHA256: 'AA:BB',
 });

@@ -9,9 +9,9 @@ const escapeHtml = (s: string) =>
   s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
 
 export function signInMessage({ link, minutes }: SignInMail) {
-  const subject = 'Your Life flow sign-in link';
+  const subject = 'Your MindAll sign-in link';
   const text = [
-    'Tap this link to sign in to Life flow:',
+    'Tap this link to sign in to MindAll:',
     '',
     link,
     '',
@@ -21,8 +21,8 @@ export function signInMessage({ link, minutes }: SignInMail) {
   ].join('\n');
   const html = `<!doctype html>
 <html><body style="font-family: -apple-system, system-ui, sans-serif; color: #1d2b28; line-height: 1.5">
-<p>Tap the button to sign in to Life flow.</p>
-<p><a href="${escapeHtml(link)}" style="display: inline-block; padding: 12px 20px; border-radius: 10px; background: #2F6B5E; color: #ffffff; text-decoration: none; font-weight: 600">Sign in to Life flow</a></p>
+<p>Tap the button to sign in to MindAll.</p>
+<p><a href="${escapeHtml(link)}" style="display: inline-block; padding: 12px 20px; border-radius: 10px; background: #2F6B5E; color: #ffffff; text-decoration: none; font-weight: 600">Sign in to MindAll</a></p>
 <p style="color: #5b6b67">It works once, for the next ${minutes} minutes. Open it on the phone or computer you want to sign in on.</p>
 <p style="color: #5b6b67">If you didn’t ask to sign in, you can ignore this email.</p>
 </body></html>`;

@@ -61,7 +61,7 @@ export default function AccountScreen() {
     return (
       <Screen>
         <Text style={[text, { marginTop: 12 }]}>
-          Syncing between devices isn’t set up in this version of Life flow yet. Your tasks are saved on this device.
+          Syncing between devices isn’t set up in this version of MindAll yet. Your tasks are saved on this device.
         </Text>
       </Screen>
     );

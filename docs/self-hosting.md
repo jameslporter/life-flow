@@ -1,6 +1,6 @@
 # Self-hosting with Docker
 
-Life flow runs on a Linux desktop at home in Docker containers, so nothing depends on which distribution the desktop runs, which packages it has or what is in its environment. This guide sets up the web app, and the sync and sign-in server next to it.
+MindAll runs on a Linux desktop at home in Docker containers, so nothing depends on which distribution the desktop runs, which packages it has or what is in its environment. This guide sets up the web app, and the sync and sign-in server next to it.
 
 The layout is built for several apps on one machine:
 

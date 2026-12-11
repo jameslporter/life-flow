@@ -31,7 +31,7 @@ The server sends each sign-in email through Resend's API. Resend's free plan cov
 1. **Make an account** at resend.com.
 2. **Add a sending domain.** Use a subdomain of your domain, `mail.mindall.app`, as Resend recommends: it keeps the sign-in emails' reputation separate from any other mail on the domain. Resend shows a few DNS records (DKIM, and SPF for the subdomain). Add them at your DNS provider and wait for Resend to show the domain as verified. Adding a DMARC record is optional and helps the emails reach inboxes.
 3. **Make an API key** under API Keys with **Sending access** only, limited to that domain. Resend shows it once, so put it straight into `RESEND_API_KEY` in `server.env` (step 3).
-4. **Set `MAIL_FROM`** to an address on that domain, such as `Life flow <sign-in@mail.mindall.app>`. It doesn't need a mailbox.
+4. **Set `MAIL_FROM`** to an address on that domain, such as `MindAll <sign-in@mail.mindall.app>`. It doesn't need a mailbox.
 
 Until the domain is verified, Resend refuses the emails. The app then says the email couldn't be sent, and the server's log (`docker compose logs server`) shows Resend's reason.
 

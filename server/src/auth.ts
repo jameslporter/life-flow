@@ -24,7 +24,7 @@ type Options = {
 
 export function createAuth({ config, db, mailer, onUserDeleted }: Options) {
   return betterAuth({
-    appName: 'Life flow',
+    appName: 'MindAll',
     baseURL: config.publicUrl,
     basePath: '/api/auth',
     secret: config.secret,

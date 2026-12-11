@@ -2,7 +2,7 @@
   "name": "life-flow-server",
   "version": "1.0.0",
   "private": true,
-  "description": "Life flow's sign-in (Better Auth magic links) and task sync (TinyBase WebSocket) server.",
+  "description": "MindAll's sign-in (Better Auth magic links) and task sync (TinyBase WebSocket) server.",
   "type": "module",
   "engines": {
     "node": ">=22.18"
