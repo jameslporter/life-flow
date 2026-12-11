@@ -9,10 +9,15 @@ name: EAS update
 on:
   push:
     branches: [main]
+    # Files that never reach the app bundle. None of them are in the fingerprint either
+    # (see fingerprint.config.js), so they can't change the runtime version.
     paths-ignore:
       - '**.md'
+      - '.github/**'
+      - 'deploy/**'
+      - 'docs/**'
+      - 'scripts/**'
       - 'store-assets/**'
-      - '.github/workflows/deploy-pages.yml'
   workflow_dispatch:
 
 concurrency:

@@ -85,8 +85,7 @@
       "expo-observe"
     ],
     "experiments": {
-      "typedRoutes": true,
-      "baseUrl": "/life-flow"
+      "typedRoutes": true
     },
     "extra": {
       "router": {

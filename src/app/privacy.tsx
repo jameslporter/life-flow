@@ -5,8 +5,9 @@ const EFFECTIVE_DATE = 'December 11, 2026';
 const CONTACT_URL = 'https://github.com/jameslporter/life-flow/issues';
 
 /**
- * The app's privacy policy. Its web build is the public URL listed in the app stores:
- * https://jameslporter.github.io/life-flow/privacy
+ * The app's privacy policy. Its web build, /privacy on the self-hosted web app, is the
+ * public URL listed in the app stores (see docs/self-hosting.md). The old GitHub Pages
+ * address was https://jameslporter.github.io/life-flow/privacy.
  */
 const SECTIONS: { title: string; body: string[] }[] = [
   {
