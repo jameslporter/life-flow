@@ -92,6 +92,27 @@ bunx eas-cli@latest submit --profile production --platform all
 
 Publish by hand: `bunx eas-cli update --channel preview --message "Try this"` (use any channel).
 
+## Performance monitoring (Expo Observe)
+
+`expo-observe` reports startup and per-screen timings from release builds to Expo Observe (debug builds send nothing). `src/app/_layout.tsx` turns it on with the Expo Router integration, and the Today screen marks the app as interactive once saved tasks have loaded. It's a native module, so data starts with the next store build. View it on expo.dev under the project's **Observe** tab, or from the terminal with the `bunx eas-cli observe:` commands, such as `observe:routes`.
+
+## End-to-end tests
+
+Tests live in `tests/*.e2e.ts` and use [e2e](https://docs.expo.dev/guides/using-e2e/), which drives a release build of the app on an iOS Simulator or Android Emulator. They need Node.js 22.22.3+ (or 24.8+).
+
+- **Local simulator:** install a release build (`bunx expo run:ios --configuration Release` or `bunx expo run:android --variant release`), then `bun run test:e2e`.
+- **Expo Simulators (cloud, billed per session minute, paid plans):** make a build with the `e2e-simulator` profile, then pass its id:
+
+  ```bash
+  bunx eas-cli build --profile e2e-simulator --platform ios
+  E2E_IOS_BUILD_ID=<build id> bun run test:e2e:eas --target ios
+  ```
+
+  The `e2e-simulator` profile builds an iOS Simulator `.app` and an Android `.apk` (store `.aab` files can't be installed on a simulator). Sessions stop when the run ends, or after 5 idle minutes.
+- **Expo Workflows:** `.eas/workflows/e2e-tests.yml` (iOS) and `.eas/workflows/e2e-tests-android.yml` (Android) each build the simulator app and run the tests on Expo Simulators. Start one from the Workflows tab on expo.dev or with `bunx eas-cli workflow:run e2e-tests.yml` (or `e2e-tests-android.yml`).
+
+Results go to `.e2e/report.json`, with a screenshot and screen dump for each failure in `.e2e/artifacts/`.
+
 ## Claude Code
 
 `.claude/settings.json` enables Expo's official Claude Code plugin (`expo@claude-plugins-official`), so Claude sessions in this repo get the Expo skills.

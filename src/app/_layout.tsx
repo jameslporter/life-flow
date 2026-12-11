@@ -1,3 +1,4 @@
+import { Observe, ObserveRoot } from 'expo-observe';
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
@@ -6,7 +7,11 @@ import { GlanceSync } from '@/components/GlanceSync';
 import { StoreProvider } from '@/lib/store';
 import { useTheme } from '@/lib/theme';
 
-export default function RootLayout() {
+// Expo Observe: startup and per-route timings from release builds (debug builds send nothing).
+// The Expo Router integration has to be turned on here, before any screen mounts.
+Observe.configure({ integrations: { 'expo-router': true } });
+
+function RootLayout() {
   const theme = useTheme();
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>
@@ -32,3 +37,5 @@ export default function RootLayout() {
     </GestureHandlerRootView>
   );
 }
+
+export default ObserveRoot.wrap(RootLayout);

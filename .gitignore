@@ -48,3 +48,7 @@ google-service-account*.json
 
 # Docker settings with secrets
 server.env
+
+# e2e test results and Expo Simulators session config (holds a device token)
+.e2e/
+.env.eas-simulator

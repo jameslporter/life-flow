@@ -1,3 +1,4 @@
+import { ObserveInteractiveMarker } from 'expo-observe';
 import { Link, Stack } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
@@ -53,6 +54,9 @@ export default function Today() {
             </Text>
           )}
         </View>
+
+        {/* Time to interactive for Expo Observe: the moment saved tasks have loaded. */}
+        {ready && <ObserveInteractiveMarker />}
 
         <AddWidgetPrompt />
 
