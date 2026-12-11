@@ -19,7 +19,7 @@ const SECTIONS: { title: string; body: string[] }[] = [
   {
     title: 'What the app stores',
     body: [
-      'The tasks you create, the days you check them off and your settings (such as your reminder time) are saved on your device, in the app’s own storage. On the web version they are saved in your browser’s local storage.',
+      'The tasks you create, the days you check them off and your settings (such as your reminder time) are saved on your device, in the app’s own storage. On the web version they are saved in your browser’s storage for this site.',
       'Life flow has no backend of its own, and your tasks, check-offs and settings are never sent to us or to anyone else.',
       'Backups: so you don’t lose your tasks when you change or reset your phone, the app lets your phone’s own backup include its data. On iPhone this is iCloud Backup or a backup to your computer; on Android it is your Google account backup or a device-to-device transfer. These backups are made and stored by Apple or Google under your account and their privacy terms, only if you have backup turned on. We never have access to them. You can turn backup off in your device’s settings.',
     ],
