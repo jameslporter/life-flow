@@ -20,7 +20,7 @@ MindAll uses the domain `mindall.app`:
 | `mail.mindall.app` | Resend's sending domain for the sign-in emails (step 2). It only needs DNS records, no server. |
 | `mindall.app` | Free for a landing page later, or a redirect to the web app. |
 
-These are already set in `app.json` (`extra.serverUrl`, `ios.associatedDomains`, `android.intentFilters`), in `server/.env.example` (`PUBLIC_URL`) and in the front door's `Caddyfile`. The Cloudflare Tunnel in [self-hosting.md](self-hosting.md) brings `app.mindall.app` to the desktop. `.app` domains only work over HTTPS, which Cloudflare provides.
+These are already set in `app.json` (`extra.serverUrl`, `ios.associatedDomains`, `android.intentFilters`), in `server/.env.example` (`PUBLIC_URL`) and in the front door's `Caddyfile`. [self-hosting.md](self-hosting.md) points `app.mindall.app` at your home IP address and forwards ports 80 and 443 to the desktop. `.app` domains only work over HTTPS, which the front door's Caddy sets up by itself.
 
 Sign-in stays hidden until `extra.syncEnabled` in `app.json` is `true`. Turn it on once the server is running (step 4), so no build offers sign-in before it works.
 
@@ -48,7 +48,7 @@ openssl rand -base64 32     # a value for BETTER_AUTH_SECRET
 nano server.env             # BETTER_AUTH_SECRET, RESEND_API_KEY, MAIL_FROM; PUBLIC_URL is already app.mindall.app
 ```
 
-`CLIENT_IP_HEADERS=cf-connecting-ip` is already set: the visitor's address comes from Cloudflare, so the limit on sign-in emails (5 a minute from one address) applies per visitor rather than to everyone at once. Then start or update MindAll with `./scripts/update-docker.sh` ([self-hosting.md](self-hosting.md)) and check from outside your home network:
+The visitor's address for rate limiting is already set up: the front door puts it in `X-Real-IP`, replacing any value the visitor sends, and `compose.yaml` tells the server to read it, so the limit on sign-in emails (5 a minute from one address) applies per visitor rather than to everyone at once. Then start or update MindAll with `./scripts/update-docker.sh` ([self-hosting.md](self-hosting.md)) and check from outside your home network:
 
 ```bash
 curl https://app.mindall.app/healthz                      # ok

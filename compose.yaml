@@ -29,6 +29,8 @@ services:
       HOST: 0.0.0.0
       PORT: 8048
       DATA_DIR: /data
+      # The front door sets X-Real-IP to the visitor's address (deploy/frontdoor/Caddyfile).
+      CLIENT_IP_HEADERS: x-real-ip
     volumes:
       - data:/data
     networks:

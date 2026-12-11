@@ -48,4 +48,3 @@ google-service-account*.json
 
 # Docker settings with secrets
 server.env
-deploy/frontdoor/.env

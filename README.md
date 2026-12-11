@@ -34,7 +34,7 @@ This app uses native modules (`expo-widgets`, `expo-background-task`, `modules/w
 
 ## Deploy
 
-The web app and the sync and sign-in server run in Docker on a Linux desktop at home, behind a shared front door (Caddy plus a Cloudflare Tunnel) that other apps on the same desktop can use too. [docs/self-hosting.md](docs/self-hosting.md) walks through the setup: `compose.yaml` is MindAll's stack, `deploy/frontdoor/` is the front door, and `scripts/update-docker.sh` rebuilds and restarts this app only. [docs/sync-and-sign-in.md](docs/sync-and-sign-in.md) covers email, turning on sign-in and backups (`scripts/backup-docker.sh`). GitHub Actions checks that the web export builds (`web.yml`), runs the server's tests (`server.yml`) and builds both Docker images (`docker.yml`).
+The web app and the sync and sign-in server run in Docker on a Linux desktop at home, behind a shared front door (one Caddy that takes ports 80 and 443 and handles HTTPS) that other apps on the same desktop can use too. [docs/self-hosting.md](docs/self-hosting.md) walks through the setup: `compose.yaml` is MindAll's stack, `deploy/frontdoor/` is the front door, and `scripts/update-docker.sh` rebuilds and restarts this app only. [docs/sync-and-sign-in.md](docs/sync-and-sign-in.md) covers email, turning on sign-in and backups (`scripts/backup-docker.sh`). GitHub Actions checks that the web export builds (`web.yml`), runs the server's tests (`server.yml`) and builds both Docker images (`docker.yml`).
 
 ## Development builds (CNG)
 

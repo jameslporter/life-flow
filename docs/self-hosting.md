@@ -4,12 +4,12 @@ Life flow runs on a Linux desktop at home in Docker containers, so nothing depen
 
 The layout is built for several apps on one machine:
 
-- **One shared front door.** A single Caddy container and a single Cloudflare Tunnel (`deploy/frontdoor/`) receive every request and pass it on by host name. Each app gets its own subdomain. No app publishes a port on the desktop, so two apps can never fight over port 8080.
+- **One shared front door.** A single Caddy container (`deploy/frontdoor/`) takes ports 80 and 443, gets each app's HTTPS certificate and passes each request on by host name. Each app gets its own subdomain. No app publishes a port of its own, so two apps can never fight over a port.
 - **One Compose project per app.** This repo's `compose.yaml` is the `mindall` project: a `web` container (the static site, served by Caddy) and a `server` container (sync and sign-in). They join the front door's `frontdoor` network under a name only this app uses (`mindall-web`), and talk to each other on their own private network.
 - **Each app keeps its own settings and data.** MindAll's secrets are in `server.env` next to `compose.yaml`, and its data is in the `mindall_data` Docker volume. Nothing goes in the desktop's own environment, `/etc` or `/srv`.
 - **Updates touch one app.** `./scripts/update-docker.sh` rebuilds and restarts only the `mindall` containers.
 
-The web app needs HTTPS because the app stores link to its privacy page. Cloudflare provides it at the edge, and the tunnel brings requests home without opening a port on your router or exposing your home IP address.
+The web app needs HTTPS because the app stores link to its privacy page. Your router forwards ports 80 and 443 to the desktop, and the front door's Caddy gets free certificates from Let's Encrypt and renews them by itself. This makes your home IP address public, and the desktop takes traffic straight from the internet, so keep Docker and the images up to date. Some home internet plans don't allow running servers or block these ports, so check yours first.
 
 ## 1. Install Docker
 
@@ -22,34 +22,29 @@ docker compose version
 
 Docker starts at boot, and every container here restarts by itself unless you stop it.
 
-## 2. Set up the front door (once per desktop)
+## 2. Point the domain at home and open the ports (once per desktop)
+
+1. **DNS:** where mindall.app's DNS is managed, add an `A` record for `app` with your home IP address (`curl -4 ifconfig.me` shows it). If your provider gives you IPv6 too, add an `AAAA` record with the desktop's IPv6 address, or leave IPv6 out. If the DNS is on Cloudflare, set the record to "DNS only" (grey cloud).
+2. **Router:** forward TCP ports 80 and 443, and UDP port 443, to the desktop. Give the desktop a fixed address on your home network (a DHCP reservation in the router) so the forwarding keeps pointing at it.
+3. **If your home IP address changes:** the site goes down until DNS points at the new one. A dynamic DNS updater, such as your router's built-in one or a small container for your DNS provider, keeps it current.
+
+Docker publishes ports past host firewalls like `ufw`, so the front door is reachable as soon as it starts. Nothing else is published.
+
+## 3. Start the front door (once per desktop)
 
 The front door belongs to the desktop, not to MindAll, so copy it out of this repo to a folder of its own:
 
 ```bash
 sudo mkdir -p /srv/frontdoor
 sudo chown "$USER" /srv/frontdoor
-cp deploy/frontdoor/compose.yaml deploy/frontdoor/Caddyfile deploy/frontdoor/.env.example /srv/frontdoor/
+cp deploy/frontdoor/compose.yaml deploy/frontdoor/Caddyfile /srv/frontdoor/
 cd /srv/frontdoor
-cp .env.example .env
-chmod 600 .env
-```
-
-Then make the tunnel:
-
-1. Move the domain's DNS to Cloudflare (a free account works).
-2. In the Cloudflare dashboard, go to Zero Trust → Networks → Tunnels, create a tunnel of type Cloudflared, and copy its token into `TUNNEL_TOKEN` in `.env`.
-3. Under the tunnel's Public Hostnames, add `app.mindall.app` with the service `http://caddy:80`.
-
-Start it:
-
-```bash
 docker compose up -d
 ```
 
-This creates the `frontdoor` network that every app joins. `Caddyfile` routes `app.mindall.app` to `mindall-web:80`.
+This creates the `frontdoor` network that every app joins. `Caddyfile` routes `app.mindall.app` to `mindall-web:80`. Caddy asks Let's Encrypt for the certificate the first time someone opens the address, so DNS and the router need to be set up first. `docker compose logs caddy` shows if that fails.
 
-## 3. Start MindAll
+## 4. Start MindAll
 
 In a checkout of this repo:
 
@@ -68,7 +63,7 @@ curl https://app.mindall.app/healthz   # ok
 
 Until `extra.syncEnabled` in `app.json` is `true`, sign-in stays hidden and only the web app is in use. The server still runs and needs a filled-in `server.env`; [sync-and-sign-in.md](sync-and-sign-in.md) covers the email setup and turning sign-in on.
 
-## 4. Update, look at logs, back up
+## 5. Update, look at logs, back up
 
 From the checkout:
 
@@ -81,11 +76,11 @@ sudo ./scripts/backup-docker.sh          # copy the databases to /var/backups/mi
 
 GitHub Actions builds the site and both images on every pull request and push to `main` (`.github/workflows/web.yml` and `docker.yml`), so you can see a build passes before you pull it. Backups are covered in [sync-and-sign-in.md](sync-and-sign-in.md), step 8.
 
-## 5. Keep it up
+## 6. Keep it up
 
 The site, including the privacy policy page, is only up while the desktop is on and awake. Turn off automatic sleep for that machine, or accept that the site is down when it sleeps.
 
-## 6. Move the privacy policy address
+## 7. Move the privacy policy address
 
 The app stores list the privacy policy at `https://jameslporter.github.io/life-flow/privacy`. Once the new site is live, the policy is at `https://app.mindall.app/privacy`:
 
@@ -100,7 +95,7 @@ For each new app on the desktop:
 1. Give it a `compose.yaml` with its own `name:`, `restart: unless-stopped`, no `ports:`, named volumes for its data and an env file next to it that Git ignores.
 2. Put the one container that answers web requests on the external `frontdoor` network, with an alias no other app uses (for example `otherapp-web`). Keep databases and internal services off that network.
 3. Add a site block to `/srv/frontdoor/Caddyfile` (the commented example shows the shape), then reload it with `docker compose exec caddy caddy reload --config /etc/caddy/Caddyfile` in `/srv/frontdoor`.
-4. Add the app's hostname to the tunnel's Public Hostnames with the service `http://caddy:80`.
+4. Add a DNS record for the app's hostname with your home IP address. Caddy gets its certificate on the first visit.
 5. Back up its volumes the same way, with one restic repository for the whole desktop.
 
 ## Things to know
