@@ -5,9 +5,10 @@ import { expect } from 'e2e';
 // "Drink a glass of water" repeats every day, so it shows on Today whatever the weekday.
 const SAMPLE_TASK = 'Drink a glass of water';
 
-// The task's row is a checkbox named "<title>, <days>"; its Edit link also
-// carries the title, so tests find the checkbox by role rather than by text.
-const SAMPLE_TASK_NAME = new RegExp(`^${SAMPLE_TASK}`);
+// The task's row is a checkbox named "<title>, <days>" (with a leading "✓" once
+// checked); its Edit link also carries the title, so tests find the checkbox by
+// role rather than by text.
+const SAMPLE_TASK_NAME = new RegExp(SAMPLE_TASK);
 
 // Each test starts from a fresh install's data. iOS simulators can't grant notification
 // permission ahead of time, so accept the app's prompt if it shows. On Android the
