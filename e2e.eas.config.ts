@@ -29,7 +29,7 @@ export default {
         // Drawing touches into a recording is very slow on a remote iOS Simulator.
         videoTouches: false,
       }),
-      app: { bundleId, permissions },
+      app: { bundleId },
     },
     {
       name: 'android',

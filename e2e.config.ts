@@ -6,8 +6,10 @@ import type { E2EConfig } from 'e2e';
 // To run them on a cloud simulator from Expo instead, use e2e.eas.config.ts.
 const bundleId = 'com.hackerswagger.lifeflow';
 
-// The app asks for notification permission on first launch. Granting it up front
-// keeps the system prompt from covering the screen during a test.
+// The app asks for notification permission on first launch. On Android, granting it
+// up front keeps the system prompt from covering the screen during a test. iOS
+// simulators can't change notification permission that way, so on iOS the tests
+// answer the prompt instead (see tests/today.e2e.ts).
 const permissions = { notifications: 'grant' } as const;
 
 export default {
@@ -15,7 +17,7 @@ export default {
     {
       name: 'ios',
       engine: mobile({ platform: 'ios' }),
-      app: { bundleId, permissions },
+      app: { bundleId },
     },
     {
       name: 'android',
