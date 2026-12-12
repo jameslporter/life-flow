@@ -1,0 +1,44 @@
+# MindAll on one machine with Docker: the web app (Caddy with the static export) and the
+# sync and sign-in server. Nothing is published on the host. The web container joins the
+# shared "frontdoor" network, where the front door's Caddy reaches it as mindall-web
+# (deploy/frontdoor). See docs/sync-and-sign-in.md.
+#
+#   docker compose up -d --build       # or ./scripts/update-docker.sh
+name: mindall
+
+services:
+  web:
+    build:
+      context: .
+      dockerfile: Dockerfile.web
+    image: mindall-web
+    restart: unless-stopped
+    depends_on:
+      - server
+    networks:
+      default:
+      frontdoor:
+        aliases: [mindall-web]
+
+  server:
+    build: ./server
+    image: mindall-server
+    restart: unless-stopped
+    env_file: server.env
+    environment:
+      HOST: 0.0.0.0
+      PORT: 8048
+      DATA_DIR: /data
+      # The front door sets X-Real-IP to the visitor's address (deploy/frontdoor/Caddyfile).
+      CLIENT_IP_HEADERS: x-real-ip
+    volumes:
+      - data:/data
+    networks:
+      - default
+
+volumes:
+  data:
+
+networks:
+  frontdoor:
+    external: true

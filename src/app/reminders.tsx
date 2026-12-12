@@ -28,7 +28,7 @@ export default function Reminders() {
 
   const setReminder = async (on: boolean) => {
     if (on && !(await requestReminderPermission())) {
-      notify('Notifications are off', 'Turn on notifications for Life flow in Settings to get the morning reminder.');
+      notify('Notifications are off', 'Turn on notifications for MindAll in Settings to get the morning reminder.');
       return;
     }
     updateSettings({ reminderEnabled: on });
@@ -37,7 +37,7 @@ export default function Reminders() {
   // Android shows the task list as a notification, which needs permission first.
   const canNotify = async () => {
     if (Platform.OS !== 'android' || (await requestReminderPermission())) return true;
-    notify('Notifications are off', 'Turn on notifications for Life flow in Settings to pin your tasks.');
+    notify('Notifications are off', 'Turn on notifications for MindAll in Settings to pin your tasks.');
     return false;
   };
 
@@ -113,7 +113,7 @@ export default function Reminders() {
         <FieldGroup.Section title="About">
           <Button label="Privacy policy" variant="text" onPress={() => router.push('/privacy')} />
           <FieldGroup.SectionFooter>
-            <Text>Your tasks and settings stay on this device. Life flow has no accounts, servers or tracking.</Text>
+            <Text>Your tasks stay on this device unless you sign in to sync them. MindAll has no ads or tracking.</Text>
           </FieldGroup.SectionFooter>
         </FieldGroup.Section>
       </FieldGroup>

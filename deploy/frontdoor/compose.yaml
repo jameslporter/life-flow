@@ -1,0 +1,39 @@
+# The front door for every app on this machine: one Caddy that takes ports 80 and 443,
+# gets and renews each app's HTTPS certificate, and sends each hostname to that app's
+# container by name over the shared "frontdoor" network. Apps publish no ports of their own.
+#
+# Needs: your router forwarding TCP 80 and 443 (and UDP 443 for HTTP/3) to this machine,
+# and each app's hostname pointing at your home IP address in DNS.
+#
+# Copy this folder somewhere of its own (for example /srv/frontdoor), then:
+#   docker compose up -d
+# To add an app: join its web container to the frontdoor network with an alias, add a
+# site block to Caddyfile, point its hostname at your home IP, and reload Caddy:
+#   docker compose exec caddy caddy reload --config /etc/caddy/Caddyfile
+# See docs/self-hosting.md in the MindAll repo.
+name: frontdoor
+
+services:
+  caddy:
+    image: caddy:2.10-alpine
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      # Certificates and their keys. Keep this volume: losing it means asking
+      # Let's Encrypt for every certificate again, which it limits per week.
+      - caddy_data:/data
+      - caddy_config:/config
+    networks:
+      - frontdoor
+
+volumes:
+  caddy_data:
+  caddy_config:
+
+networks:
+  frontdoor:
+    name: frontdoor

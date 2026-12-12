@@ -1,0 +1,118 @@
+# Sync and sign-in
+
+Signing in is optional. Someone who signs in gets the same task list on every phone and browser they sign in on. Sign-in is by email: the app asks for an address, the server emails a link, and tapping the link signs that device in. There are no passwords.
+
+It runs in Docker on the Linux desktop, next to the web app ([self-hosting.md](self-hosting.md) sets up Docker and the front door):
+
+- **`server/`** is one small Node process in its own container. It runs [Better Auth](https://www.better-auth.com) (open source, MIT) with its magic-link plugin for sign-in, and TinyBase's WebSocket sync server for the task lists. It keeps two SQLite files in the `mindall_data` Docker volume: `auth.db` (accounts and sessions) and `sync.db` (everyone's lists).
+- **The web container's Caddy** serves the web app and passes `/api/*`, `/sync/*` and the two files under `/.well-known/` to the server container. The web app, the sign-in API and sync share one address, so there is no cross-site setup.
+- **[Resend](https://resend.com)** delivers the sign-in emails, through its API and official Node library.
+
+`extra.syncEnabled` in `app.json` is `true`, so every build made from now on offers sign-in. Set it to `false` to hide sign-in everywhere again; the app then works on its own as before.
+
+## 1. The addresses
+
+MindAll uses the domain `mindall.app`:
+
+| Address | What it's for |
+|---|---|
+| `https://app.mindall.app` | The web app, the sign-in API, sync, the privacy policy (`/privacy`) and the files that let sign-in links open the phone app. They must share one address so the web app's sign-in cookie is first-party. |
+| `mail.mindall.app` | Resend's sending domain for the sign-in emails (step 2). It only needs DNS records, no server. |
+| `mindall.app` | Free for a landing page later, or a redirect to the web app. |
+
+These are already set in `app.json` (`extra.serverUrl`, `ios.associatedDomains`, `android.intentFilters`), in `server/.env.example` (`PUBLIC_URL`) and in the front door's `Caddyfile`. [self-hosting.md](self-hosting.md) points `app.mindall.app` at your home IP address and forwards ports 80 and 443 to the desktop. `.app` domains only work over HTTPS, which the front door's Caddy sets up by itself.
+
+Sign-in is on in `app.json`, so release a new phone build only once the server is running (step 4), and no one is offered sign-in before it works.
+
+## 2. Set up Resend for the sign-in emails
+
+The server sends each sign-in email through Resend's API. Resend's free plan covers 3,000 emails a month and 100 a day (from its pricing page on December 11, 2026), and each sign-in is one email.
+
+1. **Make an account** at resend.com.
+2. **Add a sending domain.** Use a subdomain of your domain, `mail.mindall.app`, as Resend recommends: it keeps the sign-in emails' reputation separate from any other mail on the domain. Resend shows a few DNS records (DKIM, and SPF for the subdomain). Add them at your DNS provider and wait for Resend to show the domain as verified. Adding a DMARC record is optional and helps the emails reach inboxes.
+3. **Make an API key** under API Keys with **Sending access** only, limited to that domain. Resend shows it once, so put it straight into `RESEND_API_KEY` in `server.env` (step 3).
+4. **Set `MAIL_FROM`** to an address on that domain, such as `MindAll <sign-in@mail.mindall.app>`. It doesn't need a mailbox.
+
+Until the domain is verified, Resend refuses the emails. The app then says the email couldn't be sent, and the server's log (`docker compose logs server`) shows Resend's reason.
+
+Resend's Node library is the only code that knows about the email service (`server/src/mail.ts`). Moving to another service means changing that one function to call its library.
+
+## 3. Fill in the server's settings
+
+The server reads its settings from `server.env` in the repo checkout on the desktop. Git ignores that file, so the secrets stay on the machine:
+
+```bash
+cp server/.env.example server.env
+chmod 600 server.env
+openssl rand -base64 32     # a value for BETTER_AUTH_SECRET
+nano server.env             # BETTER_AUTH_SECRET, RESEND_API_KEY, MAIL_FROM; PUBLIC_URL is already app.mindall.app
+```
+
+The visitor's address for rate limiting is already set up: the front door puts it in `X-Real-IP`, replacing any value the visitor sends, and `compose.yaml` tells the server to read it, so the limit on sign-in emails (5 a minute from one address) applies per visitor rather than to everyone at once. Then start or update MindAll with `./scripts/update-docker.sh` ([self-hosting.md](self-hosting.md)) and check from outside your home network:
+
+```bash
+curl https://app.mindall.app/healthz                      # ok
+curl https://app.mindall.app/.well-known/assetlinks.json  # [] until step 5
+```
+
+## 4. Turn on sign-in and try it on the web
+
+`extra.syncEnabled` is already `true` in `app.json`. Run `./scripts/update-docker.sh` so the web app at `https://app.mindall.app` shows sign-in. Open it, tap **Sign in to sync your tasks across your devices**, enter your email and open the link from the email. The link opens `/auth/verify` on the site, which signs that browser in. The tasks that were already in that browser are added to the account.
+
+To test on your own machine without sending email, set `MAIL_TRANSPORT=log` and the server prints each link to its log instead.
+
+## 5. Links that open the app
+
+On a phone, the link in the email should open the app rather than the browser. That needs two values in `server.env`, which the server publishes under `/.well-known/`:
+
+- **`APPLE_TEAM_ID`**: in your Apple Developer account, Membership details.
+- **`ANDROID_CERT_SHA256`**: the app signing key's SHA-256 fingerprint, in Google Play Console under Test and release → App integrity → App signing. Builds installed outside the Play Store are signed with the upload key instead; `bunx eas-cli credentials -p android` shows it. Put both in, separated by a comma.
+
+Restart the server after changing them (`docker compose up -d server`).
+
+iOS also needs the Associated Domains capability on the app id. EAS Build turns it on for you when it sees `associatedDomains` in `app.json`.
+
+## 6. Ship a new store build
+
+The phones need a new store build for any of this: the new native modules (`expo-secure-store`, `expo-network`), the associated domains and the Android link handling are native changes that an EAS Update can't deliver. Run the production builds as usual, once the server is running and step 5 is done.
+
+Until a phone has the new build, sign-in links open in the browser and sign in the web app there instead.
+
+## 7. Update the store listings
+
+The app now collects an email address and stores tasks on your server for people who sign in. Before the new build goes out:
+
+- **Privacy policy:** `src/app/privacy.tsx` is updated in this change. Its effective date should match the day the new version goes live, and it promises that server backups are gone within 30 days, so keep backups for at most that long (step 8), or change the wording.
+- **App Store Connect, App Privacy:** add Contact Info → Email Address and User Content → Other User Content, both used for App Functionality and linked to the user, not used for tracking.
+- **Google Play, Data safety:** add Personal info → Email address and App activity → Other user-generated content, collected for App functionality, optional, encrypted in transit, and deletable on request.
+- **Google Play, account deletion:** Play asks for a web address where people can delete their account. `https://app.mindall.app/account` works: sign in there and tap Delete account.
+
+## 8. Backups
+
+Accounts and lists live in the `mindall_data` Docker volume. `scripts/backup-docker.sh` copies both databases out of the running server with SQLite's own backup, so each copy is consistent, into `/var/backups/mindall`. Back that folder up off the machine, for example with restic, keeping 30 days to match the privacy policy:
+
+```bash
+sudo ./scripts/backup-docker.sh
+restic backup /var/backups/mindall && restic forget --keep-within 30d --prune
+```
+
+Run both nightly from root's crontab or a systemd timer. `BETTER_AUTH_SECRET` signs sessions, so keep a copy of `server.env` somewhere safe too, or everyone has to sign in again after a restore.
+
+To restore, stop the server, copy the two files back into the volume and start it again:
+
+```bash
+docker compose stop server
+docker compose cp /var/backups/mindall/auth.db server:/data/auth.db
+docker compose cp /var/backups/mindall/sync.db server:/data/sync.db
+docker compose start server
+```
+
+## How it behaves
+
+- **One list per account** for now. The server keeps it at `/sync/<account id>/personal`, and only that account's session can open it. Shared lists are phase 3.
+- **Edits merge field by field.** If two devices change the same task while one is offline, the later change to each field wins when they reconnect.
+- **First sign-in on a device** adds that device's tasks to the account. The starter tasks a new install comes with are dropped if the account already has them, so they aren't doubled.
+- **Signing out** removes the account's tasks from that device and goes back to the device's own list. The tasks stay in the account.
+- **Deleting the account** (Account and sync → Delete account) removes the account, its sessions and its list from the server at once, and signs out the user's other devices. It asks for a sign-in from the last day; otherwise the app offers a fresh link.
+- **Sessions last 90 days** and renew when the app is used.
+- **Offline** the app works as before and syncs when it's back online.
