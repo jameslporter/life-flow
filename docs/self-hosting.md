@@ -61,7 +61,7 @@ The script builds both images, starts them and shows their state. Check from out
 curl https://app.mindall.app/healthz   # ok
 ```
 
-Until `extra.syncEnabled` in `app.json` is `true`, sign-in stays hidden and only the web app is in use. The server still runs and needs a filled-in `server.env`; [sync-and-sign-in.md](sync-and-sign-in.md) covers the email setup and turning sign-in on.
+Sign-in is turned on (`extra.syncEnabled` in `app.json` is `true`), so the web app offers it as soon as this stack is up. The server needs a filled-in `server.env`; [sync-and-sign-in.md](sync-and-sign-in.md) covers the email setup.
 
 ## 5. Update, look at logs, back up
 

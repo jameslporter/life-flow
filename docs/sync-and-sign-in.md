@@ -8,7 +8,7 @@ It runs in Docker on the Linux desktop, next to the web app ([self-hosting.md](s
 - **The web container's Caddy** serves the web app and passes `/api/*`, `/sync/*` and the two files under `/.well-known/` to the server container. The web app, the sign-in API and sync share one address, so there is no cross-site setup.
 - **[Resend](https://resend.com)** delivers the sign-in emails, through its API and official Node library.
 
-Until `extra.syncEnabled` in `app.json` is `true`, the app hides sign-in everywhere and works as before.
+`extra.syncEnabled` in `app.json` is `true`, so every build made from now on offers sign-in. Set it to `false` to hide sign-in everywhere again; the app then works on its own as before.
 
 ## 1. The addresses
 
@@ -22,7 +22,7 @@ MindAll uses the domain `mindall.app`:
 
 These are already set in `app.json` (`extra.serverUrl`, `ios.associatedDomains`, `android.intentFilters`), in `server/.env.example` (`PUBLIC_URL`) and in the front door's `Caddyfile`. [self-hosting.md](self-hosting.md) points `app.mindall.app` at your home IP address and forwards ports 80 and 443 to the desktop. `.app` domains only work over HTTPS, which the front door's Caddy sets up by itself.
 
-Sign-in stays hidden until `extra.syncEnabled` in `app.json` is `true`. Turn it on once the server is running (step 4), so no build offers sign-in before it works.
+Sign-in is on in `app.json`, so release a new phone build only once the server is running (step 4), and no one is offered sign-in before it works.
 
 ## 2. Set up Resend for the sign-in emails
 
@@ -57,7 +57,7 @@ curl https://app.mindall.app/.well-known/assetlinks.json  # [] until step 5
 
 ## 4. Turn on sign-in and try it on the web
 
-Set `extra.syncEnabled` to `true` in `app.json`, then run `./scripts/update-docker.sh` so the web app at `https://app.mindall.app` shows sign-in. Open it, tap **Sign in to sync your tasks across your devices**, enter your email and open the link from the email. The link opens `/auth/verify` on the site, which signs that browser in. The tasks that were already in that browser are added to the account.
+`extra.syncEnabled` is already `true` in `app.json`. Run `./scripts/update-docker.sh` so the web app at `https://app.mindall.app` shows sign-in. Open it, tap **Sign in to sync your tasks across your devices**, enter your email and open the link from the email. The link opens `/auth/verify` on the site, which signs that browser in. The tasks that were already in that browser are added to the account.
 
 To test on your own machine without sending email, set `MAIL_TRANSPORT=log` and the server prints each link to its log instead.
 
@@ -74,7 +74,7 @@ iOS also needs the Associated Domains capability on the app id. EAS Build turns 
 
 ## 6. Ship a new store build
 
-The phones need a new store build for any of this: the new native modules (`expo-secure-store`, `expo-network`), the associated domains and the Android link handling are native changes that an EAS Update can't deliver. Run the production builds as usual, once `extra.syncEnabled` is `true` and step 5 is done.
+The phones need a new store build for any of this: the new native modules (`expo-secure-store`, `expo-network`), the associated domains and the Android link handling are native changes that an EAS Update can't deliver. Run the production builds as usual, once the server is running and step 5 is done.
 
 Until a phone has the new build, sign-in links open in the browser and sign in the web app there instead.
 

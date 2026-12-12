@@ -110,7 +110,7 @@
     },
     "extra": {
       "serverUrl": "https://app.mindall.app",
-      "syncEnabled": false,
+      "syncEnabled": true,
       "router": {
         "asyncRoutes": {
           "web": true
