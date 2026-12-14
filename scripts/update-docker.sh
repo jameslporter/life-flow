@@ -14,6 +14,10 @@ if [ ! -f server.env ]; then
   exit 1
 fi
 
+# The bun and Node versions pinned in mise.toml, unless already set.
+eval "$(./scripts/tool-versions.sh)"
+echo "Building with bun $BUN_VERSION and Node $NODE_VERSION"
+
 docker compose build --pull
 docker compose up -d --remove-orphans
 docker image prune -f --filter "label=com.docker.compose.project=mindall" >/dev/null

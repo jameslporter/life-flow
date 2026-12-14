@@ -1,10 +1,12 @@
-# MindAll's web app: builds the static export, then serves it with Caddy, which also
-# passes sign-in, sync and the app-link files to the server container. Built by
+# MindAll's web app: builds the static export on bun, then serves it with Caddy, which
+# also passes sign-in, sync and the app-link files to the server container. Built by
 # compose.yaml; see docs/sync-and-sign-in.md.
-FROM node:26.13.0-bookworm-slim AS build
-# The repo's package manager, the same version as mise.toml.
-COPY --from=oven/bun:1.4.4 /usr/local/bin/bun /usr/local/bin/bun
-RUN ln -s /usr/local/bin/bun /usr/local/bin/bunx
+#
+# BUN_VERSION comes from mise.toml (scripts/tool-versions.sh), so the image builds with
+# the same bun as development.
+ARG BUN_VERSION=unset-run-scripts-tool-versions
+
+FROM oven/bun:${BUN_VERSION} AS build
 ENV EXPO_NO_TELEMETRY=1 \
     EXPO_OFFLINE=1 \
     CI=1
@@ -12,7 +14,8 @@ WORKDIR /app
 COPY package.json bun.lock ./
 RUN bun install --frozen-lockfile --ignore-scripts
 COPY . .
-RUN bunx expo export --platform web
+# --bun runs Expo's CLI on bun instead of Node, which this image doesn't have.
+RUN bunx --bun expo export --platform web
 
 FROM caddy:2.10-alpine
 COPY deploy/web.Caddyfile /etc/caddy/Caddyfile

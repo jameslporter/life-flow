@@ -1,11 +1,18 @@
 # MindAll's sync and sign-in server. Built by compose.yaml at the repo root;
 # see docs/sync-and-sign-in.md.
-FROM oven/bun:1.4.4 AS deps
+#
+# Dependencies install with bun, but the server runs on Node because it stores its data
+# with Node's built-in SQLite (node:sqlite). Both versions come from mise.toml
+# (scripts/tool-versions.sh).
+ARG BUN_VERSION=unset-run-scripts-tool-versions
+ARG NODE_VERSION=unset-run-scripts-tool-versions
+
+FROM oven/bun:${BUN_VERSION} AS deps
 WORKDIR /app
 COPY package.json bun.lock ./
 RUN bun install --frozen-lockfile --production
 
-FROM node:26.13.0-bookworm-slim
+FROM node:${NODE_VERSION}-bookworm-slim
 ENV NODE_ENV=production \
     HOST=0.0.0.0 \
     PORT=8048 \

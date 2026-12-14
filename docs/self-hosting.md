@@ -55,7 +55,7 @@ nano server.env              # see docs/sync-and-sign-in.md, step 3
 ./scripts/update-docker.sh
 ```
 
-The script builds both images, starts them and shows their state. Check from outside your home network, for example on your phone with Wi-Fi off:
+The script builds both images, starts them and shows their state. It builds with the bun and Node versions pinned in `mise.toml` (read by `scripts/tool-versions.sh`), so bumping a version there updates the images on the next run. To try another version without editing it, set it for one run: `BUN_VERSION=1.4.5 ./scripts/update-docker.sh`. The web image is built entirely on bun; the server's dependencies install with bun, but it runs on Node because it stores its data with Node's built-in SQLite. Check from outside your home network, for example on your phone with Wi-Fi off:
 
 ```bash
 curl https://app.mindall.app/healthz   # ok

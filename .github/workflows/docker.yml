@@ -20,14 +20,16 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - name: Read tool versions from mise.toml
+        run: ./scripts/tool-versions.sh | sed 's/^export //' | tr ' ' '\n' >> "$GITHUB_ENV"
       - name: Check compose files
         run: |
           docker network create frontdoor
           cp server/.env.example server.env
           docker compose config -q
           docker compose -f deploy/frontdoor/compose.yaml config -q
-      - run: docker build -t mindall-server ./server
-      - run: docker build -f Dockerfile.web -t mindall-web .
+      - run: docker build --build-arg BUN_VERSION --build-arg NODE_VERSION -t mindall-server ./server
+      - run: docker build --build-arg BUN_VERSION -f Dockerfile.web -t mindall-web .
       - name: Start the stack and check it answers
         run: |
           sed -i 's/^MAIL_TRANSPORT=.*/MAIL_TRANSPORT=log/; s/^BETTER_AUTH_SECRET=.*/BETTER_AUTH_SECRET=ci-only-secret-ci-only-secret-0000/' server.env
