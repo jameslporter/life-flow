@@ -4,7 +4,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 export type Account = { userId: string; email: string };
 
 const ACCOUNT_KEY = 'life-flow/account';
-const mergeKey = (userId: string) => `life-flow/merged-from-device/${userId}`;
+const heldBackKey = (userId: string) => `life-flow/starters-held-back/${userId}`;
 
 export async function loadAccount(): Promise<Account | null> {
   try {
@@ -22,20 +22,17 @@ export async function saveAccount(account: Account | null) {
 }
 
 /**
- * The ids of the tasks this device brought into the account on first sign-in, kept until
- * the first sync so duplicate starter tasks can be removed (see dropDuplicateStarters).
+ * Set when this device held its untouched starter tasks back on first sign-in, and kept
+ * until the first sync, which adds them only if the account turns out to have no tasks
+ * (see seedIfEmpty).
  */
-export async function saveMergedTaskIds(userId: string, ids: string[]) {
-  await AsyncStorage.setItem(mergeKey(userId), JSON.stringify(ids));
+export async function saveStartersHeldBack(userId: string) {
+  await AsyncStorage.setItem(heldBackKey(userId), '1');
 }
 
-export async function takeMergedTaskIds(userId: string): Promise<string[]> {
-  const raw = await AsyncStorage.getItem(mergeKey(userId)).catch(() => null);
-  if (!raw) return [];
-  await AsyncStorage.removeItem(mergeKey(userId));
-  try {
-    return JSON.parse(raw);
-  } catch {
-    return [];
-  }
+export async function takeStartersHeldBack(userId: string): Promise<boolean> {
+  const raw = await AsyncStorage.getItem(heldBackKey(userId)).catch(() => null);
+  if (!raw) return false;
+  await AsyncStorage.removeItem(heldBackKey(userId)).catch(() => {});
+  return true;
 }

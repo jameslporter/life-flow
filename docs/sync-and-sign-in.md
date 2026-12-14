@@ -111,7 +111,7 @@ docker compose start server
 
 - **One list per account** for now. The server keeps it at `/sync/<account id>/personal`, and only that account's session can open it. Shared lists are phase 3.
 - **Edits merge field by field.** If two devices change the same task while one is offline, the later change to each field wins when they reconnect.
-- **First sign-in on a device** adds that device's tasks to the account. The starter tasks a new install comes with are dropped if the account already has them, so they aren't doubled.
+- **First sign-in on a device** adds the tasks made or changed on that device to the account. The starter tasks a new install comes with are left out unless someone edited or checked them off, so they don't come back on every new device. A brand-new account with no tasks at all gets the starters after its first sync, so the list isn't empty.
 - **Signing out** removes the account's tasks from that device and goes back to the device's own list. The tasks stay in the account.
 - **Deleting the account** (Account and sync → Delete account) removes the account, its sessions and its list from the server at once, and signs out the user's other devices. It asks for a sign-in from the last day; otherwise the app offers a fresh link.
 - **Sessions last 90 days** and renew when the app is used.

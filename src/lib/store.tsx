@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 
-import { type Account, loadAccount, saveAccount, saveMergedTaskIds, takeMergedTaskIds } from './account';
+import { type Account, loadAccount, saveAccount, saveStartersHeldBack, takeStartersHeldBack } from './account';
 import { getAuthClient } from './authClient';
 import * as data from './data';
 import type { Completions, Db, DoneChange, Scope, TaskInput } from './data';
@@ -167,8 +167,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         }
       },
       onFirstSync: async () => {
-        const ids = await takeMergedTaskIds(userId);
-        if (ids.length > 0) data.dropDuplicateStarters(db.store, ids);
+        if (await takeStartersHeldBack(userId)) data.seedIfEmpty(db.store);
       },
       checkSession: async () => {
         const { data: session } = await getAuthClient().getSession();
@@ -237,11 +236,12 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     setDb(null);
     const target = await data.openDb(next.userId);
     if (current && current.scope === null) {
-      // First sign-in on this device: bring its tasks into the account. Syncing then merges
-      // them with what the account already has, keeping the newest edit of everything.
-      data.mergeInto(target.store, current.store);
+      // First sign-in on this device: bring its own tasks into the account. Syncing then
+      // merges them with what the account already has, keeping the newest edit of everything.
+      // Untouched starter tasks stay behind; a brand-new account gets them after the first sync.
+      const heldBack = data.mergeDeviceIntoAccount(target.store, current.store);
       await target.persister.save();
-      await saveMergedTaskIds(next.userId, data.readTasks(current.store).map((t) => t.id));
+      if (heldBack) await saveStartersHeldBack(next.userId);
       // The signed-out copy now lives in the account, so it isn't kept twice.
       await markLegacyImported();
       await data.closeDb(current, { deleteSaved: true });

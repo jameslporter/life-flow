@@ -325,24 +325,29 @@ function isUntouchedStarter(store: MergeableStore, id: string) {
 }
 
 /**
- * After a device's tasks are merged into an account that already had tasks, its own
- * untouched starter tasks would show twice. Removes those of `deviceTaskIds` that are
- * untouched starters with a same-named task from elsewhere in the same group.
+ * First sign-in on a device: copies its tasks into the account's copy, except the starter
+ * tasks nobody has touched, so they don't pile up in the account from every new install.
+ * Returns whether any starters were held back; if so, call seedIfEmpty after the first sync.
  */
-export function dropDuplicateStarters(store: MergeableStore, deviceTaskIds: string[]): number {
-  const fromDevice = new Set(deviceTaskIds);
-  const others = readTasks(store).filter((t) => !fromDevice.has(t.id));
-  let dropped = 0;
-  store.transaction(() => {
-    for (const id of deviceTaskIds) {
-      if (!store.hasRow('tasks', id) || !isUntouchedStarter(store, id)) continue;
-      const title = store.getCell('tasks', id, 'title');
-      const group = store.getCell('tasks', id, 'group');
-      if (others.some((t) => t.title === title && t.group === group)) {
-        store.delRow('tasks', id);
-        dropped++;
-      }
-    }
+export function mergeDeviceIntoAccount(account: MergeableStore, device: MergeableStore): boolean {
+  const starters = readTasks(device)
+    .map((t) => t.id)
+    .filter((id) => isUntouchedStarter(device, id));
+  mergeInto(account, device);
+  if (starters.length === 0) return false;
+  account.transaction(() => {
+    for (const id of starters) account.delRow('tasks', id);
   });
-  return dropped;
+  return true;
+}
+
+/**
+ * After the first sync of an account that a device held its starter tasks back from: a new
+ * account with no tasks at all gets the starters, so the list isn't left empty. An account
+ * that already has tasks keeps just those.
+ */
+export function seedIfEmpty(store: MergeableStore): boolean {
+  if (readTasks(store).length > 0) return false;
+  store.transaction(() => seed(store));
+  return true;
 }
