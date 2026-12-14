@@ -6,7 +6,7 @@ The layout is built for several apps on one machine:
 
 - **One shared front door.** A single Caddy container (`deploy/frontdoor/`) takes ports 80 and 443, gets each app's HTTPS certificate and passes each request on by host name. Each app gets its own subdomain. No app publishes a port of its own, so two apps can never fight over a port.
 - **One Compose project per app.** This repo's `compose.yaml` is the `mindall` project: a `web` container (the static site, served by Caddy) and a `server` container (sync and sign-in). They join the front door's `frontdoor` network under a name only this app uses (`mindall-web`), and talk to each other on their own private network.
-- **Each app keeps its own settings and data.** MindAll's secrets are in `server.env` next to `compose.yaml`, and its data is in the `mindall_data` Docker volume. Nothing goes in the desktop's own environment, `/etc` or `/srv`.
+- **Each app keeps its own settings and data.** MindAll's secrets are in `server.env` next to `compose.yaml`, and its data is in the `mindall_data` Docker volume. Nothing goes in the desktop's own environment or `/etc`.
 - **Updates touch one app.** `./scripts/update-docker.sh` rebuilds and restarts only the `mindall` containers.
 
 The web app needs HTTPS because the app stores link to its privacy page. Your router forwards ports 80 and 443 to the desktop, and the front door's Caddy gets free certificates from Let's Encrypt and renews them by itself. This makes your home IP address public, and the desktop takes traffic straight from the internet, so keep Docker and the images up to date. Some home internet plans don't allow running servers or block these ports, so check yours first.
@@ -32,13 +32,10 @@ Docker publishes ports past host firewalls like `ufw`, so the front door is reac
 
 ## 3. Start the front door (once per desktop)
 
-The front door belongs to the desktop, not to MindAll, so copy it out of this repo to a folder of its own:
+The front door runs straight from this checkout, so a change to its `Caddyfile` shows up in `git diff` like any other change:
 
 ```bash
-sudo mkdir -p /srv/frontdoor
-sudo chown "$USER" /srv/frontdoor
-cp deploy/frontdoor/compose.yaml deploy/frontdoor/Caddyfile /srv/frontdoor/
-cd /srv/frontdoor
+cd deploy/frontdoor
 docker compose up -d
 ```
 
@@ -94,7 +91,7 @@ For each new app on the desktop:
 
 1. Give it a `compose.yaml` with its own `name:`, `restart: unless-stopped`, no `ports:`, named volumes for its data and an env file next to it that Git ignores.
 2. Put the one container that answers web requests on the external `frontdoor` network, with an alias no other app uses (for example `otherapp-web`). Keep databases and internal services off that network.
-3. Add a site block to `/srv/frontdoor/Caddyfile` (the commented example shows the shape), then reload it with `docker compose exec caddy caddy reload --config /etc/caddy/Caddyfile` in `/srv/frontdoor`.
+3. Add a site block to `deploy/frontdoor/Caddyfile` in this checkout (the commented example shows the shape), then reload it with `docker compose exec caddy caddy reload --config /etc/caddy/Caddyfile` in `deploy/frontdoor`. The front door's Compose project is named `frontdoor`, so it stays separate from the `mindall` containers, and `update-docker.sh` never restarts it.
 4. Add a DNS record for the app's hostname with your home IP address. Caddy gets its certificate on the first visit.
 5. Back up its volumes the same way, with one restic repository for the whole desktop.
 
