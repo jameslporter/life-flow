@@ -103,6 +103,72 @@ test('a sign-in link works once', async () => {
   assert.equal((await error.json()).code, 'INVALID_TOKEN');
 });
 
+async function askForEmail(email: string, ip: string) {
+  const res = await fetch(`${base}/api/auth/sign-in/magic-link`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', origin: config.publicUrl, 'x-forwarded-for': ip },
+    body: JSON.stringify({ email }),
+  });
+  assert.equal(res.status, 200, await res.text());
+  const mail = sent.at(-1)!;
+  assert.equal(mail.to, email);
+  return mail;
+}
+
+async function signInWithCode(email: string, otp: string, ip: string) {
+  return fetch(`${base}/api/auth/sign-in/email-otp`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', origin: config.publicUrl, 'x-forwarded-for': ip },
+    body: JSON.stringify({ email, otp }),
+  });
+}
+
+test('the sign-in email’s code signs in too, once', async () => {
+  const email = 'code@example.com';
+  const ip = `203.0.113.${++visitor}`;
+  const mail = await askForEmail(email, ip);
+  assert.match(mail.code, /^\d{6}$/);
+
+  const res = await signInWithCode(email, mail.code, ip);
+  assert.equal(res.status, 200, await res.clone().text());
+  const cookie = res.headers.getSetCookie().map((c) => c.split(';')[0]).join('; ');
+  const session = await (await fetch(`${base}/api/auth/get-session`, { headers: { cookie } })).json();
+  assert.equal(session.user.email, email);
+
+  const again = await signInWithCode(email, mail.code, ip);
+  assert.equal(again.status, 400);
+  assert.equal((await again.json()).code, 'INVALID_OTP');
+});
+
+test('a code stops working after three wrong tries', async () => {
+  const email = 'guess@example.com';
+  const ip = `203.0.113.${++visitor}`;
+  const mail = await askForEmail(email, ip);
+  const wrong = mail.code === '000000' ? '111111' : '000000';
+  for (let i = 0; i < 3; i++) assert.equal((await signInWithCode(email, wrong, ip)).status, 400);
+  // The same address is slowed down too, so the last try comes from another one.
+  assert.equal((await signInWithCode(email, mail.code, ip)).status, 429);
+  const right = await signInWithCode(email, mail.code, `203.0.113.${++visitor}`);
+  assert.equal(right.status, 403);
+  assert.equal((await right.json()).code, 'TOO_MANY_ATTEMPTS');
+});
+
+test('a code from one email doesn’t sign in another', async () => {
+  const ip = `203.0.113.${++visitor}`;
+  const mail = await askForEmail('owner@example.com', ip);
+  const res = await signInWithCode('intruder@example.com', mail.code, ip);
+  assert.equal(res.status, 400);
+});
+
+test('a code can’t be asked for on its own', async () => {
+  const res = await fetch(`${base}/api/auth/email-otp/send-verification-otp`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', origin: config.publicUrl, 'x-forwarded-for': `203.0.113.${++visitor}` },
+    body: JSON.stringify({ email: 'alone@example.com', type: 'sign-in' }),
+  });
+  assert.equal(res.status, 404);
+});
+
 test('a person’s devices sync through their own list, and nobody else can open it', async () => {
   const jim = await signIn('jim@example.com');
   const path = `sync/${jim.userId}/personal`;

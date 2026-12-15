@@ -1,8 +1,10 @@
+import { router } from 'expo-router';
 import { useState } from 'react';
 import { Alert, Platform, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { Button } from '@/components/Button';
 import { Screen } from '@/components/Screen';
+import { cleanCode, isWholeCode } from '@/lib/signInCode';
 import { AccountError, useStore, type SyncStatus } from '@/lib/store';
 import { useTheme } from '@/lib/theme';
 
@@ -29,10 +31,12 @@ const looksLikeEmail = (s: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(s.trim()
 
 export default function AccountScreen() {
   const theme = useTheme();
-  const { syncAvailable, account, syncStatus, requestSignInLink, signOut, deleteAccount } = useStore();
+  const { syncAvailable, account, syncStatus, requestSignInLink, finishSignInWithCode, signOut, deleteAccount } =
+    useStore();
   const [email, setEmail] = useState('');
   const [sentTo, setSentTo] = useState<string | null>(null);
-  const [busy, setBusy] = useState<'send' | 'signOut' | 'delete' | null>(null);
+  const [code, setCode] = useState('');
+  const [busy, setBusy] = useState<'send' | 'code' | 'signOut' | 'delete' | null>(null);
   const [message, setMessage] = useState<string | null>(null);
 
   const run = async (kind: NonNullable<typeof busy>, action: () => Promise<void>) => {
@@ -52,10 +56,45 @@ export default function AccountScreen() {
     run('send', async () => {
       await requestSignInLink(to);
       setSentTo(to.trim());
+      setCode('');
+    });
+
+  const signInWithTheCode = () =>
+    run('code', async () => {
+      if (!sentTo) return;
+      await finishSignInWithCode(sentTo, code);
+      // Home sends a first sign-in on to choosing which of this device's tasks to add.
+      router.replace('/');
     });
 
   const text = { color: theme.text, fontSize: 16, lineHeight: 22 };
   const muted = { color: theme.muted, fontSize: 14, lineHeight: 20 };
+
+  // The email also has a code, for when its link opens in a browser instead of the app.
+  const codeEntry = sentTo && (
+    <View style={{ gap: 8 }}>
+      <Text style={text}>Or type the 6-digit code from the email:</Text>
+      <TextInput
+        value={code}
+        onChangeText={(s) => setCode(cleanCode(s))}
+        placeholder="123456"
+        placeholderTextColor={theme.muted}
+        keyboardType="number-pad"
+        inputMode="numeric"
+        autoComplete="one-time-code"
+        textContentType="oneTimeCode"
+        returnKeyType="go"
+        onSubmitEditing={() => isWholeCode(code) && signInWithTheCode()}
+        accessibilityLabel="Sign-in code"
+        style={[
+          styles.input,
+          styles.code,
+          { color: theme.text, backgroundColor: theme.card, borderColor: theme.border },
+        ]}
+      />
+      <Button label="Sign in with the code" busy={busy === 'code'} disabled={!isWholeCode(code)} onPress={signInWithTheCode} />
+    </View>
+  );
 
   if (!syncAvailable) {
     return (
@@ -81,6 +120,7 @@ export default function AccountScreen() {
           <Button label={sentTo ? 'Send the link again' : 'Email me a sign-in link'} busy={busy === 'send'} onPress={() => sendLink(account.email)} />
         )}
         {sentTo && <Text style={text}>Check your email at {sentTo} and open the link on this device.</Text>}
+        {needsLink && codeEntry}
         {message && <Text style={[text, { color: theme.danger }]}>{message}</Text>}
 
         <Button
@@ -126,8 +166,8 @@ export default function AccountScreen() {
   return (
     <Screen>
       <Text style={[text, { marginTop: 12 }]}>
-        Sign in to keep your tasks in step on your phone and on the web. There’s no password: we email you a link,
-        and opening it signs you in.
+        Sign in to keep your tasks in step on your phone and on the web. There’s no password: we email you a link
+        and a code, and either one signs you in.
       </Text>
       <Text style={muted}>After you sign in, you choose which of the tasks on this device go into your account.</Text>
 
@@ -159,6 +199,7 @@ export default function AccountScreen() {
           folder.
         </Text>
       )}
+      {codeEntry}
       {message && <Text style={[text, { color: theme.danger }]}>{message}</Text>}
     </Screen>
   );
@@ -167,4 +208,5 @@ export default function AccountScreen() {
 const styles = StyleSheet.create({
   card: { borderRadius: 14, borderWidth: 1, padding: 16, gap: 2, marginTop: 12 },
   input: { borderRadius: 12, borderWidth: 1, paddingHorizontal: 14, paddingVertical: 12, fontSize: 16 },
+  code: { fontSize: 24, letterSpacing: 6, textAlign: 'center', fontVariant: ['tabular-nums'] },
 });

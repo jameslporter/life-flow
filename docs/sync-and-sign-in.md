@@ -1,10 +1,10 @@
 # Sync and sign-in
 
-Signing in is optional. Someone who signs in gets the same task list on every phone and browser they sign in on. Sign-in is by email: the app asks for an address, the server emails a link, and tapping the link signs that device in. There are no passwords.
+Signing in is optional. Someone who signs in gets the same task list on every phone and browser they sign in on. Sign-in is by email: the app asks for an address, and the server emails a link and a 6-digit code. Tapping the link signs that device in; when the link opens in a browser instead of the app, typing the code into the app does the same. There are no passwords.
 
 It runs in Docker on the Linux desktop, next to the web app ([self-hosting.md](self-hosting.md) sets up Docker and the front door):
 
-- **`server/`** is one small Node process in its own container. It runs [Better Auth](https://www.better-auth.com) (open source, MIT) with its magic-link plugin for sign-in, and TinyBase's WebSocket sync server for the task lists. It keeps two SQLite files in the `mindall_data` Docker volume: `auth.db` (accounts and sessions) and `sync.db` (everyone's lists).
+- **`server/`** is one small Node process in its own container. It runs [Better Auth](https://www.better-auth.com) (open source, MIT) with its magic-link and email-code plugins for sign-in, and TinyBase's WebSocket sync server for the task lists. It keeps two SQLite files in the `mindall_data` Docker volume: `auth.db` (accounts and sessions) and `sync.db` (everyone's lists).
 - **The web container's Caddy** serves the web app and passes `/api/*`, `/sync/*` and the two files under `/.well-known/` to the server container. The web app, the sign-in API and sync share one address, so there is no cross-site setup.
 - **[Resend](https://resend.com)** delivers the sign-in emails, through its API and official Node library.
 
@@ -59,7 +59,7 @@ curl https://app.mindall.app/.well-known/assetlinks.json  # [] until step 5
 
 `extra.syncEnabled` is already `true` in `app.json`. Run `./scripts/update-docker.sh` so the web app at `https://app.mindall.app` shows sign-in. Open it, tap **Sign in to sync your tasks across your devices**, enter your email and open the link from the email. The link opens `/auth/verify` on the site, which signs that browser in. If the browser has tasks of its own, it then lists them and you choose which go into the account.
 
-To test on your own machine without sending email, set `MAIL_TRANSPORT=log` and the server prints each link to its log instead.
+To test on your own machine without sending email, set `MAIL_TRANSPORT=log` and the server prints each link and code to its log instead.
 
 ## 5. Links that open the app
 
@@ -71,6 +71,12 @@ On a phone, the link in the email should open the app rather than the browser. T
 Restart the server after changing them (`docker compose up -d server`).
 
 iOS also needs the Associated Domains capability on the app id. EAS Build turns it on for you when it sees `associatedDomains` in `app.json`.
+
+If the link still opens in the browser, the code in the same email signs the app in: open **Account and sync** in the app and type it under the email address. To get the link opening the app on Android:
+
+- Open `https://app.mindall.app/.well-known/assetlinks.json` and check that it lists the app signing key's fingerprint from Play Console.
+- Android checks that file when the app is installed or updated, and doesn't check again on its own. If the phone couldn't reach the site then (the server was asleep or off, say), uninstall and reinstall the app, or turn the link on by hand: Settings → Apps → MindAll → Open by default → Add links.
+- With the phone plugged in, `adb shell pm get-app-links com.hackerswagger.lifeflow` shows whether Android accepted the link (`verified`), and `adb shell pm verify-app-links --re-verify com.hackerswagger.lifeflow` checks again.
 
 ## 6. Ship a new store build
 

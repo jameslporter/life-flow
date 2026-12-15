@@ -1,5 +1,5 @@
 import { expoClient } from '@better-auth/expo/client';
-import { magicLinkClient } from 'better-auth/client/plugins';
+import { emailOTPClient, magicLinkClient } from 'better-auth/client/plugins';
 import { createAuthClient } from 'better-auth/react';
 import * as SecureStore from 'expo-secure-store';
 
@@ -10,6 +10,7 @@ function create() {
     baseURL: getServerUrl() ?? undefined,
     plugins: [
       magicLinkClient(),
+      emailOTPClient(),
       // Keeps the session cookie in the Keychain / Keystore and sends it with every request.
       expoClient({ scheme: 'lifeflow', storagePrefix: 'lifeflow', storage: SecureStore }),
     ],
