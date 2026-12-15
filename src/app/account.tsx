@@ -4,6 +4,7 @@ import { Alert, Platform, StyleSheet, Text, TextInput, View } from 'react-native
 
 import { Button } from '@/components/Button';
 import { Screen } from '@/components/Screen';
+import { SharingSection } from '@/components/SharingSection';
 import { cleanCode, isWholeCode } from '@/lib/signInCode';
 import { AccountError, useStore, type SyncStatus } from '@/lib/store';
 import { useTheme } from '@/lib/theme';
@@ -31,8 +32,16 @@ const looksLikeEmail = (s: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(s.trim()
 
 export default function AccountScreen() {
   const theme = useTheme();
-  const { syncAvailable, account, syncStatus, requestSignInLink, finishSignInWithCode, signOut, deleteAccount } =
-    useStore();
+  const {
+    syncAvailable,
+    account,
+    syncStatus,
+    requestSignInLink,
+    finishSignInWithCode,
+    signOut,
+    deleteAccount,
+    sharingAvailable,
+  } = useStore();
   const [email, setEmail] = useState('');
   const [sentTo, setSentTo] = useState<string | null>(null);
   const [code, setCode] = useState('');
@@ -123,6 +132,8 @@ export default function AccountScreen() {
         {needsLink && codeEntry}
         {message && <Text style={[text, { color: theme.danger }]}>{message}</Text>}
 
+        {sharingAvailable && !needsLink && <SharingSection />}
+
         <Button
           kind="plain"
           label="Sign out"
@@ -140,7 +151,7 @@ export default function AccountScreen() {
         <View style={{ gap: 8, marginTop: 24 }}>
           <Text style={muted}>
             Deleting your account removes your email address and every task synced to it from the server, and signs
-            out all your devices. It can’t be undone.
+            out all your devices. If you share tasks with someone, that stops too. It can’t be undone.
           </Text>
           <Button
             kind="danger"

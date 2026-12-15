@@ -8,8 +8,13 @@ export type Schedule = { kind: 'weekly'; days: number[] } | { kind: 'once'; date
 
 export type Task = {
   id: string;
-  /** The list the task belongs to. Every task is in the Personal list until sharing arrives. */
+  /** The list the task belongs to: 'personal', or a shared list (see sharedLists.ts). */
   listId: string;
+  /**
+   * Shared lists only: '' when the task is for both people, so either can check it off,
+   * otherwise the user id of the one person it's assigned to. Always '' in Personal.
+   */
+  assignee: string;
   title: string;
   group: Group;
   schedule: Schedule;

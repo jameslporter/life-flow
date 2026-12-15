@@ -8,6 +8,8 @@ import { HeaderLink } from '@/components/HeaderButton';
 import { Screen } from '@/components/Screen';
 import { addDays, dateKey, formatLongDate, sameDay, startOfWeek } from '@/lib/dates';
 import { describeSchedule, occursOn } from '@/lib/schedule';
+import { whoLabel } from '@/lib/sharedLists';
+import { displayName } from '@/lib/sharing';
 import { useStore } from '@/lib/store';
 import { useTheme } from '@/lib/theme';
 import { useToday } from '@/lib/useToday';
@@ -15,7 +17,23 @@ import { DAY_SHORT, GROUPS } from '@/lib/types';
 
 export default function Today() {
   const theme = useTheme();
-  const { ready, openFailed, tasks, isDone, toggleDone, syncAvailable, account, syncStatus, pendingSignIn } = useStore();
+  const {
+    ready,
+    openFailed,
+    tasks,
+    isDone,
+    toggleDone,
+    syncAvailable,
+    account,
+    syncStatus,
+    pendingSignIn,
+    partner,
+    sharing,
+    checkedBy,
+  } = useStore();
+  const me = account?.userId ?? null;
+  const partnerName = partner ? displayName(partner) : '';
+  const invite = sharing?.received[0];
   const today = useToday();
   const [selected, setSelected] = useState(today);
   // When the day rolls over, jump back to today so the screen matches the
@@ -62,6 +80,19 @@ export default function Today() {
         {ready && <ObserveInteractiveMarker />}
 
         <AddWidgetPrompt />
+
+        {invite && (
+          <Link href="/account" asChild>
+            <Pressable
+              accessibilityRole="link"
+              // One style object: on the web, Link's asChild can't merge a style array.
+              style={StyleSheet.flatten([styles.invite, { backgroundColor: theme.card, borderColor: theme.primary }])}>
+              <Text style={{ color: theme.text, fontSize: 15 }}>
+                {displayName(invite.from)} wants to share tasks with you. See the invite ›
+              </Text>
+            </Pressable>
+          </Link>
+        )}
 
         <View style={styles.week}>
           {week.map((d) => {
@@ -119,6 +150,12 @@ export default function Today() {
                   ) : (
                     items.map((t, i) => {
                       const done = isDone(t.id, key);
+                      const doneBy = done ? checkedBy(t.id, key) : null;
+                      const details = [
+                        describeSchedule(t.schedule),
+                        partner && whoLabel(t, me, partnerName),
+                        partner && doneBy === partner.id && `Done by ${partnerName}`,
+                      ].filter(Boolean);
                       return (
                         <View
                           key={t.id}
@@ -145,7 +182,7 @@ export default function Today() {
                                 ]}>
                                 {t.title}
                               </Text>
-                              <Text style={{ color: theme.muted, fontSize: 12 }}>{describeSchedule(t.schedule)}</Text>
+                              <Text style={{ color: theme.muted, fontSize: 12 }}>{details.join(' · ')}</Text>
                             </View>
                           </Pressable>
                           <Link href={{ pathname: '/task/[id]', params: { id: t.id } }} asChild>
@@ -197,4 +234,5 @@ const styles = StyleSheet.create({
   taskTitle: { fontSize: 16 },
   edit: { paddingHorizontal: 14, paddingVertical: 14 },
   syncLink: { alignItems: 'center', paddingVertical: 8 },
+  invite: { borderRadius: 14, borderWidth: 1, padding: 14 },
 });

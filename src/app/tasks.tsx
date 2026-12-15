@@ -6,13 +6,18 @@ import { HeaderLink } from '@/components/HeaderButton';
 import { ReorderableList } from '@/components/ReorderableList';
 import { Screen } from '@/components/Screen';
 import { describeSchedule } from '@/lib/schedule';
+import { whoLabel } from '@/lib/sharedLists';
+import { displayName } from '@/lib/sharing';
 import { useStore } from '@/lib/store';
 import { useTheme } from '@/lib/theme';
 import { GROUPS, Task } from '@/lib/types';
 
 export default function AllTasks() {
   const theme = useTheme();
-  const { tasks, moveTask } = useStore();
+  // Every task, the ones assigned to the person they share with included.
+  const { allTasks: tasks, moveTask, account, partner } = useStore();
+  const me = account?.userId ?? null;
+  const partnerName = partner ? displayName(partner) : '';
   const [dragging, setDragging] = useState(false);
 
   const renderTask = useCallback(
@@ -21,13 +26,15 @@ export default function AllTasks() {
         <Pressable style={styles.row}>
           <View style={{ flex: 1 }}>
             <Text style={{ color: theme.text, fontSize: 16 }}>{t.title}</Text>
-            <Text style={{ color: theme.muted, fontSize: 12 }}>{describeSchedule(t.schedule)}</Text>
+            <Text style={{ color: theme.muted, fontSize: 12 }}>
+              {[describeSchedule(t.schedule), partner && whoLabel(t, me, partnerName)].filter(Boolean).join(' · ')}
+            </Text>
           </View>
           <Text style={{ color: theme.muted, fontSize: 18 }}>›</Text>
         </Pressable>
       </Link>
     ),
-    [theme]
+    [theme, partner, me, partnerName]
   );
 
   return (

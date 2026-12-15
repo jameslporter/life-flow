@@ -6,7 +6,8 @@ import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Screen } from '@/components/Screen';
 import { addDays, dateKey, fromDateKey } from '@/lib/dates';
 import { formatShortDate } from '@/lib/schedule';
-import { useStore } from '@/lib/store';
+import { displayName } from '@/lib/sharing';
+import { useStore, type Who } from '@/lib/store';
 import { useTheme } from '@/lib/theme';
 import { ALL_WEEK, DAY_SHORT, DISPLAY_ORDER, GROUPS, Group, Schedule, WEEKDAYS } from '@/lib/types';
 
@@ -26,9 +27,9 @@ export async function generateStaticParams(): Promise<{ id: string }[]> {
 export default function EditTask() {
   const theme = useTheme();
   const params = useLocalSearchParams<{ id: string; group?: string }>();
-  const { ready, tasks, addTask, updateTask, deleteTask } = useStore();
+  const { ready, allTasks, addTask, updateTask, deleteTask, partner, whoDoes } = useStore();
   const isNew = params.id === 'new';
-  const existing = tasks.find((t) => t.id === params.id);
+  const existing = allTasks.find((t) => t.id === params.id);
 
   const initialGroup = (GROUPS.some((g) => g.key === params.group) ? params.group : 'morning') as Group;
   const [title, setTitle] = useState('');
@@ -36,6 +37,7 @@ export default function EditTask() {
   const [days, setDays] = useState<number[]>(WEEKDAYS);
   const [kind, setKind] = useState<Schedule['kind']>('weekly');
   const [date, setDate] = useState(() => dateKey(new Date()));
+  const [who, setWho] = useState<Who>('me');
   const [loadedId, setLoadedId] = useState<string | null>(null);
 
   // Fill the form once the task is available (storage loads asynchronously).
@@ -46,9 +48,10 @@ export default function EditTask() {
       setKind(existing.schedule.kind);
       if (existing.schedule.kind === 'weekly') setDays(existing.schedule.days);
       else setDate(existing.schedule.date);
+      setWho(whoDoes(existing));
       setLoadedId(existing.id);
     }
-  }, [existing, loadedId]);
+  }, [existing, loadedId, whoDoes]);
 
   const allWeek = ALL_WEEK.every((d) => days.includes(d));
   const weekdaysOnly = days.length === WEEKDAYS.length && WEEKDAYS.every((d) => days.includes(d));
@@ -65,7 +68,7 @@ export default function EditTask() {
   const save = () => {
     if (!canSave) return;
     const schedule: Schedule = kind === 'weekly' ? { kind, days: [...days].sort() } : { kind, date };
-    const input = { title: title.trim(), group, schedule };
+    const input = { title: title.trim(), group, schedule, ...(partner ? { who } : {}) };
     if (existing) updateTask(existing.id, input);
     else addTask(input);
     close();
@@ -119,6 +122,43 @@ export default function EditTask() {
             })}
           </View>
         </View>
+
+        {partner && (
+          <View style={styles.field}>
+            <Text style={[styles.label, { color: theme.muted }]}>Who does it</Text>
+            <View style={[styles.toggleRow, { backgroundColor: theme.card, borderColor: theme.border }]}>
+              {(
+                [
+                  ['me', 'Me'],
+                  ['both', 'Both of us'],
+                  ['partner', displayName(partner)],
+                ] as const
+              ).map(([k, label]) => (
+                <Pressable
+                  key={k}
+                  style={[styles.segment, who === k && { backgroundColor: theme.primary }]}
+                  onPress={() => setWho(k)}
+                  accessibilityRole="radio"
+                  accessibilityState={{ selected: who === k }}>
+                  <Text
+                    numberOfLines={1}
+                    style={{ color: who === k ? theme.primaryText : theme.text, fontWeight: '600' }}>
+                    {label}
+                  </Text>
+                </Pressable>
+              ))}
+            </View>
+            <Text style={{ color: theme.muted, fontSize: 13 }}>
+              {who === 'both'
+                ? `On both your lists. When either of you checks it off, it’s done for both.`
+                : who === 'partner'
+                  ? `On ${displayName(partner)}’s list for them to check off. You see it in All tasks.`
+                  : existing && existing.listId !== 'personal'
+                    ? `On your list. ${displayName(partner)} still sees it in All tasks.`
+                    : `Only on your list.`}
+            </Text>
+          </View>
+        )}
 
         <View style={styles.field}>
           <Text style={[styles.label, { color: theme.muted }]}>When</Text>
