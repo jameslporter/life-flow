@@ -1,12 +1,14 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 
 import { type Account, loadAccount, saveAccount, saveStartersHeldBack, takeStartersHeldBack } from './account';
+import { onOtherTabAccountChange, tellOtherTabs } from './accountChannel';
 import { getAuthClient } from './authClient';
 import * as data from './data';
 import type { Completions, Db, DoneChange, Scope, TaskInput } from './data';
 import { DEFAULT_SETTINGS, loadSettings, markLegacyImported, saveSettings, Settings } from './persist';
 import { startServerSync, type SyncStatus } from './serverSync';
 import { syncAvailable } from './serverUrl';
+import { verifySignInLink } from './verifyLink';
 import type { Group, Task } from './types';
 
 export type { Account } from './account';
@@ -63,15 +65,6 @@ function snapshot(db: Db): Snapshot {
   return { tasks: data.readTasks(db.store), completions: data.readCompletions(db.store) };
 }
 
-/** Web: tells other open tabs to reload after signing in or out, so they open the same copy. */
-const ACCOUNT_CHANNEL = 'life-flow/account';
-function tellOtherTabs() {
-  if (typeof BroadcastChannel === 'undefined') return;
-  const channel = new BroadcastChannel(ACCOUNT_CHANNEL);
-  channel.postMessage('changed');
-  channel.close();
-}
-
 type AuthError = { code?: string; message?: string; status?: number } | null | undefined;
 
 function errorMessage(error: AuthError, fallback: string) {
@@ -102,10 +95,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       setAccount(a);
       setSavedSettings(s);
     });
-    if (typeof BroadcastChannel === 'undefined') return;
-    const channel = new BroadcastChannel(ACCOUNT_CHANNEL);
-    channel.onmessage = () => location.reload();
-    return () => channel.close();
+    // Web: another tab signed in or out, so reload to open the same copy it did.
+    return onOtherTabAccountChange(() => location.reload());
   }, []);
 
   // Open the signed-in account's copy, or the device's own when signed out.
@@ -216,14 +207,12 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const finishSignIn = useCallback<Store['finishSignIn']>(async (token) => {
-    const { data: result, error } = await getAuthClient().magicLink.verify({
-      // A failed link reports why as JSON from the server instead of redirecting to a page.
-      query: { token, errorCallbackURL: '/api/sign-in-error' },
-    });
-    const user = (result as { user?: { id: string; email: string } } | null)?.user;
-    if (error || !user) {
-      throw new AccountError(errorMessage(error, 'Signing in didn’t work. Ask for a new link.'), error?.code);
+    const result = await verifySignInLink(getAuthClient(), token);
+    if ('error' in result) {
+      const { error } = result;
+      throw new AccountError(errorMessage(error, 'Signing in didn’t work. Ask for a new link.'), error.code);
     }
+    const { user } = result;
     const next: Account = { userId: user.id, email: user.email };
     const current = dbRef.current;
     if (current?.scope === next.userId) {

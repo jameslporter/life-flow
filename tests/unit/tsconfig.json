@@ -1,0 +1,16 @@
+{
+  // Unit tests run straight from TypeScript with Node's test runner (`bun run test:unit`),
+  // so they import with .ts extensions and use Node's types. The app's tsconfig leaves them out.
+  "compilerOptions": {
+    "strict": true,
+    "target": "ES2022",
+    "module": "NodeNext",
+    "moduleResolution": "NodeNext",
+    "allowImportingTsExtensions": true,
+    "noEmit": true,
+    "skipLibCheck": true,
+    "types": ["node"],
+    "lib": ["ES2022", "DOM"]
+  },
+  "include": ["*.ts"]
+}

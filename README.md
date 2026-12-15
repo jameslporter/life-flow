@@ -96,6 +96,10 @@ Publish by hand: `bunx eas-cli update --channel preview --message "Try this"` (u
 
 `expo-observe` reports startup and per-screen timings from release builds to Expo Observe (debug builds send nothing). `src/app/_layout.tsx` turns it on with the Expo Router integration, and the Today screen marks the app as interactive once saved tasks have loaded. It's a native module, so data starts with the next store build. View it on expo.dev under the project's **Observe** tab, or from the terminal with the `bunx eas-cli observe:` commands, such as `observe:routes`.
 
+## Unit tests
+
+Small tests for app logic that doesn't need a device live in `tests/unit/*.test.ts` and run with Node's own test runner: `bun run test:unit` (Node 22.18 or newer, which runs TypeScript directly). The web build check on GitHub runs them on every pull request.
+
 ## End-to-end tests
 
 Tests live in `tests/*.e2e.ts` and use [e2e](https://docs.expo.dev/guides/using-e2e/), which drives a release build of the app on an iOS Simulator or Android Emulator. They need Node.js 22.22.3+ (or 24.8+).

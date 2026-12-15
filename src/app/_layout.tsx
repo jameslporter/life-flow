@@ -4,6 +4,7 @@ import { StatusBar } from 'expo-status-bar';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 
 import { GlanceSync } from '@/components/GlanceSync';
+import { HeaderLink } from '@/components/HeaderButton';
 import { StoreProvider } from '@/lib/store';
 import { useTheme } from '@/lib/theme';
 
@@ -19,12 +20,17 @@ function RootLayout() {
       <GlanceSync />
       <StatusBar style="auto" />
       <Stack
-        screenOptions={{
+        screenOptions={({ navigation, route }) => ({
           headerStyle: { backgroundColor: theme.background },
           headerTintColor: theme.text,
           headerShadowVisible: false,
           contentStyle: { backgroundColor: theme.background },
-        }}>
+          // A screen opened straight from a link or the address bar (the account page after
+          // signing in on the web, say) has nothing to go back to, so it gets a way Home.
+          ...(route.name !== 'index' && !navigation.canGoBack()
+            ? { headerLeft: () => <HeaderLink href="/" label="Home" replace /> }
+            : {}),
+        })}>
         <Stack.Screen name="index" options={{ title: 'MindAll' }} />
         <Stack.Screen name="tasks" options={{ title: 'All tasks' }} />
         <Stack.Screen name="reminders" options={{ title: 'Reminders' }} />
