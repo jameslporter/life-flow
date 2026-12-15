@@ -7,7 +7,7 @@ const { chromium } = require('playwright');
 const root = path.resolve(__dirname, '../..');
 const dist = path.join(root, 'dist');
 const out = path.join(root, 'store-assets/play/screenshots');
-const ORIGIN = 'http://life-flow.test';
+const ORIGIN = 'http://mindall.test';
 
 const WD = [1, 2, 3, 4, 5];
 const ALL = [0, 1, 2, 3, 4, 5, 6];
@@ -28,7 +28,7 @@ function dateKey(d) {
 }
 
 function fileFor(urlPath) {
-  let p = decodeURIComponent(urlPath.replace(/^\/life-flow/, '')) || '/';
+  let p = decodeURIComponent(urlPath) || '/';
   if (p === '/') p = '/index';
   const direct = path.join(dist, p);
   if (fs.existsSync(direct) && fs.statSync(direct).isFile()) return direct;
@@ -57,7 +57,7 @@ async function capture(browser, name, route, scheme, scroll = 0) {
     settings: { reminderEnabled: true, reminderHour: 7, reminderMinute: 0 } };
   await context.addInitScript((d) => localStorage.setItem('life-flow/v1', d), JSON.stringify(data));
   const page = await context.newPage();
-  await page.goto(`${ORIGIN}/life-flow${route}`, { waitUntil: 'networkidle' });
+  await page.goto(`${ORIGIN}${route}`, { waitUntil: 'networkidle' });
   if (scroll) {
     await page.mouse.move(180, 400);
     await page.mouse.wheel(0, scroll);
