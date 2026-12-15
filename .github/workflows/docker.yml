@@ -28,6 +28,7 @@ jobs:
           cp server/.env.example server.env
           docker compose config -q
           docker compose -f deploy/frontdoor/compose.yaml config -q
+          LAN_IP=192.0.2.10 docker compose -f deploy/homedns/compose.yaml config -q
       - run: docker build --build-arg BUN_VERSION --build-arg NODE_VERSION -t mindall-server ./server
       - run: docker build --build-arg BUN_VERSION -f Dockerfile.web -t mindall-web .
       - name: Start the stack and check it answers
@@ -36,4 +37,13 @@ jobs:
           docker compose up -d --no-build --wait
           docker compose exec -T web wget -qO- http://localhost/healthz
           docker compose exec -T web wget -qO- http://localhost/ | grep -q '<html'
+          docker compose down
+      - name: Check the home DNS server answers
+        working-directory: deploy/homedns
+        run: |
+          echo LAN_IP=127.0.0.2 > .env
+          docker compose up -d
+          for i in 1 2 3 4 5; do answer=$(dig +short @127.0.0.2 app.mindall.app A) && [ -n "$answer" ] && break; sleep 1; done
+          echo "app.mindall.app -> $answer"
+          test "$answer" = 127.0.0.2
           docker compose down

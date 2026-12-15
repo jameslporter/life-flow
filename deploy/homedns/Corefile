@@ -1,0 +1,14 @@
+# Answers for the home network. One line per app hostname served by the front door,
+# all pointing at this machine ({$LAN_IP}, from .env). Add a hostname here when you
+# add a site block to deploy/frontdoor/Caddyfile, then `docker compose restart`.
+. {
+	hosts {
+		{$LAN_IP} app.mindall.app
+		fallthrough
+	}
+	# Everything else goes to public DNS. Not to the router: the router asks this
+	# server, so forwarding back to it would loop.
+	forward . 1.1.1.1 8.8.8.8 1.0.0.1 8.8.4.4
+	cache 300
+	errors
+}
