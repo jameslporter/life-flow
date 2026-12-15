@@ -55,6 +55,7 @@
     "export:web": "expo export --platform web",
     "typecheck": "tsc --noEmit",
     "lint": "expo lint",
+    "test:unit": "node --test tests/unit/*.test.ts",
     "test:e2e": "e2e run",
     "test:e2e:eas": "e2e run --config e2e.eas.config.ts"
   },
