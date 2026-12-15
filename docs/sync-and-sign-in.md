@@ -115,7 +115,8 @@ docker compose start server
 
 ## How it behaves
 
-- **One list per account** for now. The server keeps it at `/sync/<account id>/personal`, and only that account's session can open it. Shared lists are phase 3.
+- **Each account has a Personal list.** The server keeps it at `/sync/<account id>/personal`, and only that account's session can open it.
+- **Two accounts can share tasks** (see *Sharing tasks* below). The shared list lives at `/sync/shared/<list id>`, and only the two people sharing it can open it.
 - **Edits merge field by field.** If two devices change the same task while one is offline, the later change to each field wins when they reconnect.
 - **First sign-in on a device** asks before anything from that device goes into the account. Once the link is opened, the app lists the device's tasks (the *Your tasks* screen, `src/app/auth/choose-tasks.tsx`) and the person ticks the ones to add, with their check-offs. Tasks they made, edited or checked off start ticked; the starter tasks a new install comes with start unticked and are marked as examples. Nothing syncs until they choose, and the question comes back if the app is closed first.
 - **Tasks left unticked** aren't added or synced. They stay on that device's own list, out of sight while it's signed in, and come back if it signs out. A device with nothing but untouched starter tasks isn't asked, and its starters stay out of the account.
@@ -124,3 +125,13 @@ docker compose start server
 - **Deleting the account** (Account and sync → Delete account) removes the account, its sessions and its list from the server at once, and signs out the user's other devices. It asks for a sign-in from the last day; otherwise the app offers a fresh link.
 - **Sessions last 90 days** and renew when the app is used.
 - **Offline** the app works as before and syncs when it's back online.
+
+## Sharing tasks
+
+Two people link their accounts from Account and sync → *Shared tasks*:
+
+- **Inviting.** One person types the other's email address. No email goes out: the other person sees the invite at the top of Today and in Account and sync the next time they open the app signed in with that address, and accepts or declines it there. An invite lasts 14 days, and each account can have one invite out at a time.
+- **One partner per account.** Accepting creates a shared list for the two of them. Someone already sharing has to stop before they can share with someone else.
+- **Who does it.** While sharing, each task has a *Who does it* choice: *Me* (the default), *Both of us* or the other person. *Me* tasks stay in the Personal list and the other person never sees them. *Both of us* and the other person's tasks move into the shared list. A *Both of us* task shows on both people's Today, and either one can check it off; Today says who did. A task for the other person shows only on their Today, and on All tasks for whoever set it.
+- **Stopping.** Either person can stop sharing, and deleting either account stops it too. Each person keeps the shared tasks that were theirs or both people's, with their check-offs, in their Personal list; the other person's tasks go with them. The server then deletes the shared list.
+- **The server** keeps who shares with whom in two tables in `auth.db` (`share_member`, `share_invite`), which it creates on start, and serves `/api/sharing`. An app pointed at an older server that has no `/api/sharing` hides the *Shared tasks* section.

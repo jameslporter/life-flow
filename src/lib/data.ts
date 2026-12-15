@@ -13,7 +13,10 @@ import { GROUPS, Group, Schedule, Task, WEEKDAYS } from './types';
  * merge their edits cell by cell.
  */
 
-/** Everyone's private list. Shared lists come later, each in its own store. */
+/**
+ * Everyone's private list. A person who shares tasks with someone also has a shared list,
+ * in its own store, whose listId is sharedListKey(id) (see sharedLists.ts).
+ */
 export const PERSONAL_LIST = 'personal';
 
 /**
@@ -36,6 +39,11 @@ export const TABLES_SCHEMA = {
     date: { type: 'string', default: '' },
     sortKey: { type: 'string', default: 'a0' },
     createdAt: { type: 'number', default: 0 },
+    /**
+     * Shared lists only: who does the task. '' means either of the two people, and one
+     * check-off counts for both; otherwise it's that person's user id. Always '' in Personal.
+     */
+    assignee: { type: 'string', default: '' },
   },
   checks: {
     taskId: { type: 'string', default: '' },
@@ -64,20 +72,27 @@ export type TaskInput = { title: string; group: Group; schedule: Schedule };
 type Persister = Awaited<ReturnType<typeof createListPersister>>;
 type TabSync = Awaited<ReturnType<typeof startTabSync>>;
 
-export type Db = { scope: Scope; store: MergeableStore; persister: Persister; tabSync: Promise<TabSync> };
+export type Db = {
+  scope: Scope;
+  listId: string;
+  store: MergeableStore;
+  persister: Persister;
+  tabSync: Promise<TabSync>;
+};
 
 const opening = new Map<string, Promise<Db>>();
 
 /**
- * Opens a scope's Personal list once per JS runtime: loads it, migrates or seeds it, then
- * auto-saves. Signed out, a new device gets the v1 data or the starter tasks. An account's
- * copy starts empty: its tasks come from the device's merge on first sign-in and the server.
+ * Opens one of a scope's lists once per JS runtime: loads it, migrates or seeds it, then
+ * auto-saves. Signed out, a new device's Personal list gets the v1 data or the starter tasks.
+ * An account's copy starts empty: its tasks come from the device's merge on first sign-in and
+ * the server. A shared list (only ever opened signed in) starts empty too.
  */
-export function openDb(scope: Scope): Promise<Db> {
-  const key = storageKey(scope, PERSONAL_LIST);
+export function openDb(scope: Scope, listId: string = PERSONAL_LIST): Promise<Db> {
+  const key = storageKey(scope, listId);
   let promise = opening.get(key);
   if (!promise) {
-    promise = open(scope).catch((e) => {
+    promise = open(scope, listId).catch((e) => {
       opening.delete(key);
       throw e;
     });
@@ -86,18 +101,18 @@ export function openDb(scope: Scope): Promise<Db> {
   return promise;
 }
 
-async function open(scope: Scope): Promise<Db> {
-  const key = storageKey(scope, PERSONAL_LIST);
+async function open(scope: Scope, listId: string): Promise<Db> {
+  const key = storageKey(scope, listId);
   const store = createMergeableStore();
   store.setSchema(TABLES_SCHEMA, VALUES_SCHEMA);
   const persister = await createListPersister(store, key);
   // Load before saving, so an empty in-memory store never overwrites saved data.
   await persister.load();
   if (!store.getValue('initialized')) {
-    const legacy = scope === null ? await loadLegacy() : null;
+    const legacy = scope === null && listId === PERSONAL_LIST ? await loadLegacy() : null;
     store.transaction(() => {
       if (legacy) importLegacy(store, legacy);
-      else if (scope === null) seed(store);
+      else if (scope === null && listId === PERSONAL_LIST) seed(store);
       store.setValue('initialized', true);
     });
     if (legacy) await markLegacyImported();
@@ -108,12 +123,12 @@ async function open(scope: Scope): Promise<Db> {
     console.warn('[life-flow] Tab sync failed', e);
     return undefined;
   });
-  return { scope, store, persister, tabSync };
+  return { scope, listId, store, persister, tabSync };
 }
 
 /** Stops saving a scope's list. With `deleteSaved`, also removes its saved copy from the device. */
 export async function closeDb(db: Db, { deleteSaved = false } = {}) {
-  const key = storageKey(db.scope, PERSONAL_LIST);
+  const key = storageKey(db.scope, db.listId);
   opening.delete(key);
   await (await db.tabSync)?.destroy();
   await db.persister.destroy();
@@ -145,8 +160,8 @@ function scheduleCells(schedule: Schedule): Record<string, string> {
     : { scheduleKind: 'once', date: schedule.date };
 }
 
-/** All tasks, ordered by their sort key (screens filter by group). */
-export function readTasks(store: MergeableStore): Task[] {
+/** All of a list's tasks, ordered by their sort key (screens filter by group). */
+export function readTasks(store: MergeableStore, listId: string = PERSONAL_LIST): Task[] {
   const tasks: Task[] = [];
   store.forEachRow('tasks', (id) => {
     const row = store.getRow('tasks', id);
@@ -158,7 +173,8 @@ export function readTasks(store: MergeableStore): Task[] {
         : { kind: 'weekly', days: String(row.days ?? '').split('').map(Number).filter((d) => d >= 0 && d <= 6) };
     tasks.push({
       id,
-      listId: PERSONAL_LIST,
+      listId,
+      assignee: listId === PERSONAL_LIST ? '' : String(row.assignee ?? ''),
       title: String(row.title ?? ''),
       group: group as Group,
       schedule,
@@ -166,12 +182,14 @@ export function readTasks(store: MergeableStore): Task[] {
       createdAt: Number(row.createdAt ?? 0),
     });
   });
-  return tasks.sort((a, b) => (a.sortKey < b.sortKey ? -1 : a.sortKey > b.sortKey ? 1 : a.id < b.id ? -1 : 1));
+  return tasks.sort(bySortKey);
 }
 
-/** Done check-offs by day, the shape the screens and widgets use. */
-export function readCompletions(store: MergeableStore): Completions {
-  const out: Completions = {};
+export const bySortKey = (a: Task, b: Task) =>
+  a.sortKey < b.sortKey ? -1 : a.sortKey > b.sortKey ? 1 : a.id < b.id ? -1 : 1;
+
+/** Done check-offs by day, the shape the screens and widgets use. Adds to `out` when given. */
+export function readCompletions(store: MergeableStore, out: Completions = {}): Completions {
   store.forEachRow('checks', (id) => {
     const row = store.getRow('checks', id);
     if (row.state !== 'done') return;
@@ -181,33 +199,62 @@ export function readCompletions(store: MergeableStore): Completions {
   return out;
 }
 
+/** Who checked off each done task, by checkId: a user id, or 'local'. */
+export function readCheckedBy(store: MergeableStore, out: Record<string, string> = {}): Record<string, string> {
+  store.forEachRow('checks', (id) => {
+    if (store.getCell('checks', id, 'state') === 'done') out[id] = String(store.getCell('checks', id, 'by') ?? 'local');
+  });
+  return out;
+}
+
 function groupTasks(store: MergeableStore, group: Group) {
   return readTasks(store).filter((t) => t.group === group);
 }
 
-export function addTask(store: MergeableStore, input: TaskInput, now = Date.now()): string {
+/**
+ * Adds a task at the end of its group. `after` is the last sort key in that group across all
+ * the person's lists, so a task added to one list still lands after the other list's tasks.
+ */
+export function addTask(
+  store: MergeableStore,
+  input: TaskInput,
+  now = Date.now(),
+  { assignee = '', after }: { assignee?: string; after?: string | null } = {}
+): string {
   const id = newId(now);
-  const last = groupTasks(store, input.group).at(-1);
+  const last = after !== undefined ? after : (groupTasks(store, input.group).at(-1)?.sortKey ?? null);
   store.setRow('tasks', id, {
     title: input.title,
     group: input.group,
     ...scheduleCells(input.schedule),
-    sortKey: safeKeyBetween(last?.sortKey ?? null, null),
+    sortKey: safeKeyBetween(last, null),
     createdAt: now,
+    ...(assignee ? { assignee } : {}),
   });
   return id;
 }
 
-/** Writes only the cells that changed, so concurrent edits to other fields survive a merge. */
-export function updateTask(store: MergeableStore, id: string, input: Partial<TaskInput>) {
+/**
+ * Writes only the cells that changed, so concurrent edits to other fields survive a merge.
+ * `after` works as for addTask, for a task moved to another group.
+ */
+export function updateTask(
+  store: MergeableStore,
+  id: string,
+  input: Partial<TaskInput>,
+  { assignee, after }: { assignee?: string; after?: string | null } = {}
+) {
   if (!store.hasRow('tasks', id)) return;
   store.transaction(() => {
     if (input.title !== undefined) store.setCell('tasks', id, 'title', input.title);
     if (input.schedule) store.setPartialRow('tasks', id, scheduleCells(input.schedule));
+    if (assignee !== undefined && assignee !== store.getCell('tasks', id, 'assignee')) {
+      store.setCell('tasks', id, 'assignee', assignee);
+    }
     if (input.group !== undefined && input.group !== store.getCell('tasks', id, 'group')) {
       // Moving to another group puts the task at the end of that group.
-      const last = groupTasks(store, input.group).at(-1);
-      store.setPartialRow('tasks', id, { group: input.group, sortKey: safeKeyBetween(last?.sortKey ?? null, null) });
+      const last = after !== undefined ? after : (groupTasks(store, input.group).at(-1)?.sortKey ?? null);
+      store.setPartialRow('tasks', id, { group: input.group, sortKey: safeKeyBetween(last, null) });
     }
   });
 }
@@ -219,24 +266,6 @@ export function deleteTask(store: MergeableStore, id: string) {
       if (store.getCell('checks', checkId, 'taskId') === id) store.delRow('checks', checkId);
     });
   });
-}
-
-/** Moves a task within its group; only the moved task gets a new sort key. */
-export function moveTask(store: MergeableStore, group: Group, from: number, to: number) {
-  const items = groupTasks(store, group);
-  if (from === to || from < 0 || to < 0 || from >= items.length || to >= items.length) return;
-  const moved = items[from];
-  const rest = items.filter((_, i) => i !== from);
-  const before = rest[to - 1]?.sortKey ?? null;
-  const after = rest[to]?.sortKey ?? null;
-  if (before !== null && after !== null && before >= after) {
-    // Two devices made the same key: give the whole group fresh keys in the new order.
-    rest.splice(to, 0, moved);
-    const keys = generateNKeysBetween(null, null, rest.length);
-    store.transaction(() => rest.forEach((t, i) => store.setCell('tasks', t.id, 'sortKey', keys[i])));
-    return;
-  }
-  store.setCell('tasks', moved.id, 'sortKey', generateKeyBetween(before, after));
 }
 
 function safeKeyBetween(a: string | null, b: string | null) {

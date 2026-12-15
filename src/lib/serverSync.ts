@@ -21,12 +21,15 @@ export type SyncStatus =
 /** The server closes connections with these codes (server/src/sync.ts). */
 const CLOSE_UNAUTHORIZED = 1008;
 const CLOSE_ACCOUNT_DELETED = 4001;
+const CLOSE_SHARE_ENDED = 4002;
 
 type Options = {
   store: MergeableStore;
-  userId: string;
-  listId: string;
+  /** The list's path under /sync/: `<user id>/personal`, or `shared/<id>` for a shared list. */
+  path: string;
   onStatus: (status: SyncStatus) => void;
+  /** A shared list: the two people stopped sharing it. Syncing stops. */
+  onShareEnded?: () => void;
   /** After the first full exchange with the server. */
   onFirstSync?: () => void;
   /** The server refused the session. Resolves true if the session is still good after all. */
@@ -50,13 +53,13 @@ async function openSocket(url: string): Promise<WebSocket> {
  * change both ways, and reconnects after network drops (sooner when the app comes back to
  * the foreground). Returns a function that stops it.
  */
-export function startServerSync({ store, userId, listId, onStatus, onFirstSync, checkSession }: Options) {
+export function startServerSync({ store, path, onStatus, onShareEnded, onFirstSync, checkSession }: Options) {
   const base = getServerUrl();
   if (!base) {
     onStatus('off');
     return () => {};
   }
-  const url = `${base.replace(/^http/, 'ws')}/sync/${userId}/${listId}`;
+  const url = `${base.replace(/^http/, 'ws')}/sync/${path}`;
   let stopped = false;
   let failures = 0;
   let firstDone = false;
@@ -92,6 +95,10 @@ export function startServerSync({ store, userId, listId, onStatus, onFirstSync, 
         drop();
         if (stopped) return;
         if (event.code === CLOSE_ACCOUNT_DELETED) return void onStatus('deleted');
+        if (event.code === CLOSE_SHARE_ENDED && onShareEnded) {
+          stopped = true;
+          return void onShareEnded();
+        }
         if (event.code === CLOSE_UNAUTHORIZED && !(await checkSession().catch(() => true))) {
           return void onStatus('signed-out');
         }

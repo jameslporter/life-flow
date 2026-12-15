@@ -11,7 +11,7 @@ import WebSocket from 'ws';
 import { readConfig } from '../src/config.ts';
 import type { SignInMail } from '../src/mail.ts';
 import { startServer } from '../src/server.ts';
-import { CLOSE_ACCOUNT_DELETED } from '../src/sync.ts';
+import { CLOSE_ACCOUNT_DELETED, CLOSE_SHARE_ENDED } from '../src/sync.ts';
 
 const dataDir = mkdtempSync(join(tmpdir(), 'life-flow-test-'));
 const sent: SignInMail[] = [];
@@ -242,4 +242,119 @@ test('deleting an account disconnects its devices and removes its lists', async 
   await wait(300);
   assert.equal(Object.keys(fresh.getTable('tasks')).length, 0);
   d.ws.close();
+});
+
+async function sharingCall(cookie: string, action = '', body?: object, headers: Record<string, string> = {}) {
+  const res = await fetch(`${base}/api/sharing${action ? `/${action}` : ''}`, {
+    method: body ? 'POST' : 'GET',
+    headers: { cookie, ...(body ? { 'content-type': 'application/json', origin: config.publicUrl } : {}), ...headers },
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  return { status: res.status, body: await res.json() };
+}
+
+test('two people link up by invite and share one list that only they can open', async () => {
+  const ann = await signIn('ann@example.com');
+  const ben = await signIn('ben@example.com');
+  const cy = await signIn('cy@example.com');
+
+  // Not signed in, or a change from another site: refused.
+  assert.equal((await fetch(`${base}/api/sharing`)).status, 401);
+  const crossSite = await sharingCall(ann.cookie, 'invite', { email: 'ben@example.com' }, { origin: 'https://evil.example' });
+  assert.equal(crossSite.status, 403);
+
+  assert.equal((await sharingCall(ann.cookie, 'invite', { email: 'ANN@example.com' })).body.code, 'SELF');
+  assert.equal((await sharingCall(ann.cookie, 'invite', { email: 'not an email' })).body.code, 'INVALID_EMAIL');
+
+  const sent = await sharingCall(ann.cookie, 'invite', { email: ' Ben@Example.com ' });
+  assert.equal(sent.status, 200);
+  assert.deepEqual(sent.body.sent, { email: 'ben@example.com' });
+  assert.equal(sent.body.partner, null);
+
+  // Only the invited address sees it, and nobody else can accept it.
+  assert.equal((await sharingCall(cy.cookie)).body.received.length, 0);
+  const forBen = (await sharingCall(ben.cookie)).body;
+  assert.equal(forBen.received.length, 1);
+  assert.equal(forBen.received[0].from.email, 'ann@example.com');
+  const inviteId = forBen.received[0].id;
+  assert.equal((await sharingCall(cy.cookie, 'accept', { id: inviteId })).body.code, 'NO_INVITE');
+
+  const accepted = await sharingCall(ben.cookie, 'accept', { id: inviteId });
+  assert.equal(accepted.status, 200);
+  assert.equal(accepted.body.partner.email, 'ann@example.com');
+  const listId = accepted.body.listId;
+  assert.match(listId, /^[a-f0-9]{32}$/);
+  const annNow = (await sharingCall(ann.cookie)).body;
+  assert.equal(annNow.partner.email, 'ben@example.com');
+  assert.equal(annNow.listId, listId);
+  assert.equal(annNow.sent, null);
+
+  // One person at a time.
+  assert.equal((await sharingCall(ann.cookie, 'invite', { email: 'cy@example.com' })).body.code, 'ALREADY_SHARING');
+
+  const path = `sync/shared/${listId}`;
+  const annPhone = createMergeableStore();
+  annPhone.setRow('tasks', 't1', { title: 'Take out the bins', assignee: ben.userId });
+  const benPhone = createMergeableStore();
+  const a = await connect(annPhone, path, ann.cookie);
+  const b = await connect(benPhone, path, ben.cookie);
+  await wait(300);
+  assert.equal(benPhone.getCell('tasks', 't1', 'assignee'), ben.userId);
+  benPhone.setRow('checks', 't1|2026-12-15', { taskId: 't1', day: '2026-12-15', state: 'done', by: ben.userId });
+  await wait(300);
+  assert.equal(annPhone.getCell('checks', 't1|2026-12-15', 'by'), ben.userId);
+
+  // Anyone else, or no session: closed without any data.
+  for (const cookie of [cy.cookie, undefined]) {
+    const stranger = createMergeableStore();
+    const c = await connect(stranger, path, cookie).catch(() => null);
+    if (c) assert.equal(await c.closed, 1008);
+    assert.equal(Object.keys(stranger.getTable('tasks')).length, 0);
+  }
+
+  // Stopping disconnects both and deletes the list.
+  const stopped = await sharingCall(ben.cookie, 'stop', {});
+  assert.equal(stopped.body.partner, null);
+  assert.equal(await a.closed, CLOSE_SHARE_ENDED);
+  assert.equal(await b.closed, CLOSE_SHARE_ENDED);
+  assert.equal((await sharingCall(ann.cookie)).body.listId, null);
+  const after = createMergeableStore();
+  const c = await connect(after, path, ann.cookie).catch(() => null);
+  if (c) assert.equal(await c.closed, 1008);
+  assert.equal(Object.keys(after.getTable('tasks')).length, 0);
+});
+
+test('an invite can be taken back or turned down', async () => {
+  const dee = await signIn('dee@example.com');
+  const eve = await signIn('eve@example.com');
+  await sharingCall(dee.cookie, 'invite', { email: 'eve@example.com' });
+  await sharingCall(dee.cookie, 'cancel', {});
+  assert.equal((await sharingCall(eve.cookie)).body.received.length, 0);
+
+  await sharingCall(dee.cookie, 'invite', { email: 'eve@example.com' });
+  const id = (await sharingCall(eve.cookie)).body.received[0].id;
+  await sharingCall(eve.cookie, 'decline', { id });
+  assert.equal((await sharingCall(eve.cookie)).body.received.length, 0);
+  assert.equal((await sharingCall(dee.cookie)).body.sent, null);
+});
+
+test('deleting an account ends its sharing and deletes the shared list', async () => {
+  const fay = await signIn('fay@example.com');
+  const gus = await signIn('gus@example.com');
+  await sharingCall(fay.cookie, 'invite', { email: 'gus@example.com' });
+  const id = (await sharingCall(gus.cookie)).body.received[0].id;
+  const { listId } = (await sharingCall(gus.cookie, 'accept', { id })).body;
+  const gusPhone = createMergeableStore();
+  const c = await connect(gusPhone, `sync/shared/${listId}`, gus.cookie);
+
+  const res = await fetch(`${base}/api/auth/delete-user`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', origin: config.publicUrl, cookie: fay.cookie },
+    body: JSON.stringify({}),
+  });
+  assert.equal(res.status, 200, await res.text());
+  assert.equal(await c.closed, CLOSE_SHARE_ENDED);
+  const left = (await sharingCall(gus.cookie)).body;
+  assert.equal(left.partner, null);
+  assert.equal(left.listId, null);
 });

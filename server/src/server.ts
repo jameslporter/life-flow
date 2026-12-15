@@ -1,5 +1,5 @@
 import { mkdirSync } from 'node:fs';
-import { createServer, type Server } from 'node:http';
+import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 
@@ -8,8 +8,28 @@ import { fromNodeHeaders, toNodeHandler } from 'better-auth/node';
 import { createAuth, migrate } from './auth.ts';
 import type { Config } from './config.ts';
 import { createMailer, type Mailer } from './mail.ts';
+import { createSharing, SharingError } from './sharing.ts';
 import { createSync } from './sync.ts';
 import { appleAppSiteAssociation, assetLinks } from './well-known.ts';
+
+/** Reads a small request body; anything over 4 KB is cut off and fails to parse. */
+function readBody(req: IncomingMessage): Promise<string> {
+  return new Promise((resolve, reject) => {
+    let body = '';
+    req.setEncoding('utf8');
+    req.on('data', (chunk: string) => {
+      body += chunk;
+      if (body.length > 4096) {
+        req.destroy();
+        reject(new Error('Request body too large'));
+      }
+    });
+    req.on('end', () => resolve(body));
+    req.on('error', reject);
+  });
+}
+
+const json = (body: unknown) => JSON.stringify(body, null, 2);
 
 function openDatabase(path: string) {
   const db = new DatabaseSync(path);
@@ -21,7 +41,9 @@ function openDatabase(path: string) {
  * One small HTTP server for MindAll, meant to sit behind Caddy on 127.0.0.1:
  * - /api/auth/*   Better Auth: magic-link sign-in, sessions, sign-out, account deletion
  * - /api/sign-in-error   where a failed sign-in link reports why, as JSON
+ * - /api/sharing   sharing tasks with one other person: invites, accepting, stopping (sharing.ts)
  * - /sync/<user>/<list>   TinyBase sync over WebSocket, for signed-in users only
+ * - /sync/shared/<list>   the list two people share, for those two only
  * - /.well-known/apple-app-site-association and /.well-known/assetlinks.json
  * - /healthz
  */
@@ -32,26 +54,89 @@ export async function startServer(config: Config, options: { mailer?: Mailer; lo
   const syncDb = openDatabase(join(config.dataDir, 'sync.db'));
   const mailer = options.mailer ?? createMailer(config.mail, log);
 
-  let deleteUserData: (userId: string) => Promise<void> = async () => {};
-  const auth = createAuth({ config, db: authDb, mailer, onUserDeleted: (id) => deleteUserData(id) });
+  let onUserDeleted: (userId: string) => Promise<void> = async () => {};
+  const auth = createAuth({ config, db: authDb, mailer, onUserDeleted: (id) => onUserDeleted(id) });
   await migrate(auth);
+  const sharing = createSharing(authDb);
 
-  const sync = createSync({
-    db: syncDb,
-    log,
-    userIdFor: async (request) => {
-      const session = await auth.api.getSession({ headers: fromNodeHeaders(request.headers) });
-      return session?.user.id ?? null;
-    },
-  });
-  deleteUserData = sync.deleteUserData;
+  const userIdFor = async (request: IncomingMessage) => {
+    const session = await auth.api.getSession({ headers: fromNodeHeaders(request.headers) });
+    return session?.user.id ?? null;
+  };
+
+  const sync = createSync({ db: syncDb, log, userIdFor, sharesList: sharing.isMember });
+  onUserDeleted = async (userId) => {
+    const sharedList = sharing.removeUser(userId);
+    if (sharedList) await sync.deleteSharedList(sharedList);
+    await sync.deleteUserData(userId);
+  };
+
+  const trustedOrigins = new Set([config.publicUrl, ...config.trustedOrigins]);
+
+  /** /api/sharing: what the signed-in person's sharing looks like, and changes to it. */
+  async function handleSharing(req: IncomingMessage, res: ServerResponse, path: string) {
+    const reply = (status: number, body: unknown) => {
+      res.writeHead(status, { 'content-type': 'application/json', 'cache-control': 'no-store' });
+      res.end(json(body));
+    };
+    const userId = await userIdFor(req).catch(() => null);
+    if (!userId) return reply(401, { code: 'UNAUTHORIZED' });
+    if (path === '/api/sharing' && req.method === 'GET') return reply(200, sharing.status(userId));
+    if (req.method !== 'POST') return reply(404, { code: 'NOT_FOUND' });
+    // Browsers send the session cookie with any request, so changes must come from the app
+    // itself: a JSON body (which another site can't send without asking first) from no other origin.
+    const origin = req.headers.origin;
+    if ((origin && !trustedOrigins.has(origin)) || !req.headers['content-type']?.startsWith('application/json')) {
+      return reply(403, { code: 'FORBIDDEN' });
+    }
+    let body: { email?: unknown; id?: unknown };
+    try {
+      body = JSON.parse((await readBody(req)) || '{}');
+    } catch {
+      return reply(400, { code: 'BAD_REQUEST' });
+    }
+    const text = (v: unknown) => (typeof v === 'string' ? v : '');
+    try {
+      switch (path) {
+        case '/api/sharing/invite':
+          sharing.invite(userId, text(body.email));
+          break;
+        case '/api/sharing/cancel':
+          sharing.cancel(userId);
+          break;
+        case '/api/sharing/decline':
+          sharing.decline(userId, text(body.id));
+          break;
+        case '/api/sharing/accept':
+          sharing.accept(userId, text(body.id));
+          break;
+        case '/api/sharing/stop': {
+          const listId = sharing.stop(userId);
+          if (listId) await sync.deleteSharedList(listId);
+          break;
+        }
+        default:
+          return reply(404, { code: 'NOT_FOUND' });
+      }
+    } catch (e) {
+      if (e instanceof SharingError) return reply(400, { code: e.code });
+      throw e;
+    }
+    reply(200, sharing.status(userId));
+  }
 
   const authHandler = toNodeHandler(auth);
-  const json = (body: unknown) => JSON.stringify(body, null, 2);
 
   const http: Server = createServer((req, res) => {
     const path = (req.url ?? '/').split('?')[0];
     if (path.startsWith('/api/auth/')) return void authHandler(req, res);
+    if (path === '/api/sharing' || path.startsWith('/api/sharing/')) {
+      return void handleSharing(req, res, path).catch((e) => {
+        log(`[sharing] ${e instanceof Error ? e.message : String(e)}`);
+        if (!res.headersSent) res.writeHead(500, { 'content-type': 'application/json' });
+        res.end(json({ code: 'SERVER_ERROR' }));
+      });
+    }
     if (path === '/api/sign-in-error') {
       // Where a failed sign-in link lands (the app passes it as errorCallbackURL), so the
       // app gets the reason as JSON instead of following a redirect to a web page.
@@ -93,5 +178,5 @@ export async function startServer(config: Config, options: { mailer?: Mailer; lo
     syncDb.close();
   }
 
-  return { http, port, auth, sync, close };
+  return { http, port, auth, sync, sharing, close };
 }
