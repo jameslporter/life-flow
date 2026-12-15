@@ -31,7 +31,7 @@ function feature() {
     <div style="position:absolute;left:84px;top:90px;width:320px;height:320px;border-radius:72px;overflow:hidden;
         box-shadow:0 18px 50px rgba(0,0,0,.28)">${fit(art.icon(), 320)}</div>
     <div style="position:absolute;left:460px;top:128px;right:60px;color:#fff">
-      <div style="font-size:84px;font-weight:800;letter-spacing:-2px;line-height:1">Life flow</div>
+      <div style="font-size:84px;font-weight:800;letter-spacing:-2px;line-height:1">MindAll</div>
       <div style="font-size:32px;font-weight:500;margin-top:22px;line-height:1.3;color:#E7F1EE">
         Daily tasks for your morning, work day, and evening.</div>
       <div style="display:flex;gap:12px;margin-top:30px">

@@ -1,7 +1,7 @@
 # Checks that the static web app (dist/) builds, on every pull request and push to main,
 # and keeps the build as a downloadable "life-flow-web" artifact on the run.
-# The machine that serves the site fetches it itself; nothing here reaches into it.
-# See docs/self-hosting.md.
+# The desktop that serves the site builds its own image (scripts/update-docker.sh);
+# nothing here reaches into it. See docs/self-hosting.md.
 name: Web build
 
 on:

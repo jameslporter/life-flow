@@ -1,4 +1,4 @@
-// Life flow icon artwork as SVG strings. Run render.js to export the PNGs.
+// MindAll icon artwork as SVG strings. Run render.js to export the PNGs.
 const C = {
   bgTop: '#3A7F70',
   bgBottom: '#22524A',

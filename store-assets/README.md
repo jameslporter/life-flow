@@ -1,6 +1,6 @@
 # Store assets
 
-Play Store listing art for Life flow. Everything here is generated from code, so it can be redrawn after a design or UI change.
+Play Store listing art for MindAll. Everything here is generated from code, so it can be redrawn after a design or UI change.
 
 ## Files
 

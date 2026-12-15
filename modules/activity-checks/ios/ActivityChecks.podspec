@@ -4,7 +4,7 @@ Pod::Spec.new do |s|
   s.summary        = 'Checks off Live Activity tasks natively, even when the app is not running'
   s.description    = s.summary
   s.license        = 'MIT'
-  s.author         = 'Life flow'
+  s.author         = 'MindAll'
   s.homepage       = 'https://github.com/jameslporter/life-flow'
   s.platforms      = { :ios => '16.4' }
   s.swift_version  = '5.9'

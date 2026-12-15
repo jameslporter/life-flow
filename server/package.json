@@ -1,0 +1,27 @@
+{
+  "name": "life-flow-server",
+  "version": "1.0.0",
+  "private": true,
+  "description": "MindAll's sign-in (Better Auth magic links) and task sync (TinyBase WebSocket) server.",
+  "type": "module",
+  "engines": {
+    "node": ">=22.18"
+  },
+  "scripts": {
+    "start": "node src/index.ts",
+    "test": "node --test test/*.test.ts",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@better-auth/expo": "1.7.30",
+    "better-auth": "1.7.30",
+    "resend": "^6.43.2",
+    "tinybase": "^10.1.0",
+    "ws": "^8.23.2"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.8",
+    "@types/ws": "^8.18.0",
+    "typescript": "~6.0.3"
+  }
+}

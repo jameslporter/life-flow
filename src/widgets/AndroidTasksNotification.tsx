@@ -21,7 +21,7 @@ function AndroidTasksNotification(props: GlanceProps, environment: CustomNotific
   // Data pushed by app versions before `style` existed has none. Show a plain note in
   // system colors instead of keeping a second copy of the theme here.
   if (!style) {
-    const note = <Text>Open Life flow to refresh.</Text>;
+    const note = <Text>Open MindAll to refresh.</Text>;
     return { collapsed: note, expanded: note };
   }
   const colors = dark ? style.dark : style.light;

@@ -4,6 +4,11 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 const LEGACY_KEY = 'life-flow/v1';
 /** Device-only settings. They never sync, because each device has its own reminders. */
 const SETTINGS_KEY = 'life-flow/settings';
+/**
+ * Set once the v1 data has been imported. The v1 blob itself is never deleted, so without
+ * this a device that signs out (which deletes its signed-out copy) would import it again.
+ */
+const LEGACY_IMPORTED_KEY = 'life-flow/v1-imported';
 
 export type Settings = {
   /** Send a local notification each morning on days that have tasks. */
@@ -35,13 +40,23 @@ export type LegacyData = {
 };
 
 /** Reads the v1 blob, or null when there is none or it can't be read. */
-export async function loadLegacy(): Promise<LegacyData | null> {
+async function readLegacy(): Promise<LegacyData | null> {
   try {
     const raw = await AsyncStorage.getItem(LEGACY_KEY);
     return raw ? JSON.parse(raw) : null;
   } catch {
     return null;
   }
+}
+
+/** The v1 data to import, or null when there is none or it was already imported. */
+export async function loadLegacy(): Promise<LegacyData | null> {
+  if (await AsyncStorage.getItem(LEGACY_IMPORTED_KEY).catch(() => null)) return null;
+  return readLegacy();
+}
+
+export async function markLegacyImported() {
+  await AsyncStorage.setItem(LEGACY_IMPORTED_KEY, '1');
 }
 
 /** Reads device settings, carrying them over from v1 the first time. */
@@ -52,7 +67,7 @@ export async function loadSettings(): Promise<Partial<Settings>> {
   } catch {
     // Fall through to the defaults below.
   }
-  const legacy = await loadLegacy();
+  const legacy = await readLegacy();
   return legacy ? (legacy.settings ?? {}) : NEW_USER_SETTINGS;
 }
 

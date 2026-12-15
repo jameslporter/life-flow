@@ -1,0 +1,56 @@
+# MindAll on one machine with Docker: the web app (Caddy with the static export) and the
+# sync and sign-in server. Nothing is published on the host. The web container joins the
+# shared "frontdoor" network, where the front door's Caddy reaches it as mindall-web
+# (deploy/frontdoor). See docs/sync-and-sign-in.md.
+#
+#   ./scripts/update-docker.sh
+#
+# The images build with the bun and Node versions in mise.toml. update-docker.sh reads
+# them for you; to build with compose by hand, set them first (other compose commands,
+# like logs or ps, don't need them):
+#
+#   eval "$(./scripts/tool-versions.sh)" && docker compose up -d --build
+name: mindall
+
+services:
+  web:
+    build:
+      context: .
+      dockerfile: Dockerfile.web
+      args:
+        BUN_VERSION: ${BUN_VERSION:-unset-run-scripts-tool-versions}
+    image: mindall-web
+    restart: unless-stopped
+    depends_on:
+      - server
+    networks:
+      default:
+      frontdoor:
+        aliases: [mindall-web]
+
+  server:
+    build:
+      context: ./server
+      args:
+        BUN_VERSION: ${BUN_VERSION:-unset-run-scripts-tool-versions}
+        NODE_VERSION: ${NODE_VERSION:-unset-run-scripts-tool-versions}
+    image: mindall-server
+    restart: unless-stopped
+    env_file: server.env
+    environment:
+      HOST: 0.0.0.0
+      PORT: 8048
+      DATA_DIR: /data
+      # The front door sets X-Real-IP to the visitor's address (deploy/frontdoor/Caddyfile).
+      CLIENT_IP_HEADERS: x-real-ip
+    volumes:
+      - data:/data
+    networks:
+      - default
+
+volumes:
+  data:
+
+networks:
+  frontdoor:
+    external: true

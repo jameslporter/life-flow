@@ -43,7 +43,7 @@ function AndroidTodayWidget(props: AndroidWidgetProps, environment: WidgetEnviro
     const system = getMaterialColors();
     return (
       <Column modifiers={[fillMaxSize(), background(system.surface), cornerRadius(20), paddingAll(14)]}>
-        <Text color={system.onSurfaceVariant}>Open Life flow to load your tasks.</Text>
+        <Text color={system.onSurfaceVariant}>Open MindAll to load your tasks.</Text>
       </Column>
     );
   }

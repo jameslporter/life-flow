@@ -1,7 +1,7 @@
 import { mobile } from '@e2e-dev/mobile';
 import type { E2EConfig } from 'e2e';
 
-// End-to-end tests for Life flow, run with `bun run test:e2e`.
+// End-to-end tests for MindAll, run with `bun run test:e2e`.
 // They drive a release build of the app on a local iOS Simulator or Android Emulator.
 // To run them on a cloud simulator from Expo instead, use e2e.eas.config.ts.
 const bundleId = 'com.hackerswagger.lifeflow';

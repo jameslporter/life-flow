@@ -1,0 +1,23 @@
+# One site block per app. Caddy gets each hostname's certificate from Let's Encrypt
+# by itself and redirects http:// to https://.
+{
+	# Let's Encrypt writes here about certificate problems. Optional.
+	# email you@example.com
+}
+
+# Sends a request on to an app's container. X-Real-IP carries the visitor's address
+# and replaces any value the visitor sent, so apps can rate limit per visitor.
+(app) {
+	reverse_proxy {args[0]} {
+		header_up X-Real-IP {remote_host}
+	}
+}
+
+app.mindall.app {
+	import app mindall-web:80
+}
+
+# Another app, for example:
+# otherapp.example.com {
+# 	import app otherapp-web:80
+# }

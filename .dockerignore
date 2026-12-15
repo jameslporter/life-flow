@@ -1,0 +1,13 @@
+.git
+node_modules
+dist
+web-build
+.expo
+ios
+android
+server/node_modules
+server/data
+store-assets
+*.env
+.env*
+!server/.env.example

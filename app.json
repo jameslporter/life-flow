@@ -1,6 +1,6 @@
 {
   "expo": {
-    "name": "Life flow",
+    "name": "MindAll",
     "slug": "life-flow",
     "version": "1.0.0",
     "runtimeVersion": {
@@ -19,7 +19,10 @@
       "infoPlist": {
         "ITSAppUsesNonExemptEncryption": false,
         "RCTAsyncStorageExcludeFromBackup": false
-      }
+      },
+      "associatedDomains": [
+        "applinks:app.mindall.app"
+      ]
     },
     "android": {
       "adaptiveIcon": {
@@ -30,7 +33,24 @@
       },
       "predictiveBackGestureEnabled": false,
       "allowBackup": true,
-      "package": "com.hackerswagger.lifeflow"
+      "package": "com.hackerswagger.lifeflow",
+      "intentFilters": [
+        {
+          "action": "VIEW",
+          "autoVerify": true,
+          "data": [
+            {
+              "scheme": "https",
+              "host": "app.mindall.app",
+              "pathPrefix": "/auth/verify"
+            }
+          ],
+          "category": [
+            "BROWSABLE",
+            "DEFAULT"
+          ]
+        }
+      ]
     },
     "web": {
       "bundler": "metro",
@@ -82,12 +102,15 @@
         }
       ],
       "expo-background-task",
+      "expo-secure-store",
       "expo-observe"
     ],
     "experiments": {
       "typedRoutes": true
     },
     "extra": {
+      "serverUrl": "https://app.mindall.app",
+      "syncEnabled": true,
       "router": {
         "asyncRoutes": {
           "web": true

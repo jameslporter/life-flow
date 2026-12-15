@@ -29,7 +29,7 @@ function TasksActivity(props: GlanceProps, environment: LiveActivityEnvironment)
   // Data pushed by app versions before `style` existed has none. Show a plain note in
   // system styles instead of keeping a second copy of the theme here.
   if (!style) {
-    const note = <Text modifiers={[foregroundStyle(secondary)]}>Open Life flow to refresh.</Text>;
+    const note = <Text modifiers={[foregroundStyle(secondary)]}>Open MindAll to refresh.</Text>;
     return {
       banner: <VStack modifiers={[padding({ all: 16 }), activityBackgroundTint(null)]}>{note}</VStack>,
       compactLeading: <Text>{props.emoji ?? '✓'}</Text>,

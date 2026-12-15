@@ -30,7 +30,7 @@ export function AddWidgetPrompt() {
           paddingBottom: 6,
           width: '100%',
         }}>
-        <Text textStyle={{ fontSize: 16, fontWeight: '700', color: theme.text }}>Add Life flow to your home screen</Text>
+        <Text textStyle={{ fontSize: 16, fontWeight: '700', color: theme.text }}>Add MindAll to your home screen</Text>
         <Text textStyle={{ fontSize: 14, color: theme.muted }}>
           See this part of the day’s tasks and check them off without opening the app.
         </Text>
