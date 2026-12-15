@@ -184,7 +184,19 @@ export function createSharing(db: DatabaseSync, now: () => number = Date.now) {
 
   const isMember = (userId: string, listId: string) => listOf(userId) === listId;
 
-  return { status, invite, cancel, decline, accept, stop, removeUser, isMember };
+  /** The other person on a shared list, or null. */
+  const partnerOn = (listId: string, userId: string) =>
+    (db.prepare('SELECT userId FROM share_member WHERE listId = ? AND userId != ?').get(listId, userId) as
+      | { userId: string }
+      | undefined)?.userId ?? null;
+
+  /** The account that signs in with an email address, if there is one. */
+  const userIdForEmail = (email: string) =>
+    (db.prepare('SELECT id FROM "user" WHERE lower(email) = ?').get(email.trim().toLowerCase()) as
+      | { id: string }
+      | undefined)?.id ?? null;
+
+  return { status, invite, cancel, decline, accept, stop, removeUser, isMember, partnerOn, person, userIdForEmail };
 }
 
 export type Sharing = ReturnType<typeof createSharing>;

@@ -1,7 +1,7 @@
 import type { IncomingMessage } from 'node:http';
 import type { DatabaseSync } from 'node:sqlite';
 
-import { createMergeableStore } from 'tinybase/mergeable-store';
+import { createMergeableStore, type MergeableStore } from 'tinybase/mergeable-store';
 import { createSqliteNodePersister } from 'tinybase/persisters/persister-sqlite-node';
 import { createWsServer } from 'tinybase/synchronizers/synchronizer-ws-server';
 import { WebSocket, WebSocketServer } from 'ws';
@@ -34,12 +34,17 @@ type Options = {
   userIdFor: (request: IncomingMessage) => Promise<string | null>;
   /** Whether a user is one of the two people sharing a list. */
   sharesList: (userId: string, listId: string) => boolean;
+  /**
+   * Called before a person's change to a task in a shared list is merged, with the list's
+   * store as it is now (for notifications.ts). It must not throw or change the store.
+   */
+  onSharedTaskWrite?: (listId: string, userId: string, taskId: string, store: MergeableStore) => void;
   log?: (line: string) => void;
 };
 
 const pathOf = (request: IncomingMessage) => (request.url ?? '').replace(/^\/|\?.*$/g, '');
 
-export function createSync({ db, userIdFor, sharesList, log = console.log }: Options) {
+export function createSync({ db, userIdFor, sharesList, onSharedTaskWrite, log = console.log }: Options) {
   const wss = new WebSocketServer({ noServer: true, maxPayload: 4 * 1024 * 1024 });
   const socketsByUser = new Map<string, Set<WebSocket>>();
   const socketsByShare = new Map<string, Set<WebSocket>>();
@@ -62,10 +67,17 @@ export function createSync({ db, userIdFor, sharesList, log = console.log }: Opt
     if (userId) track(socketsByUser, userId, socket);
   });
 
+  // Each open shared list's store on the server, for onSharedTaskWrite.
+  const sharedStores = new Map<string, MergeableStore>();
+
   const server = createWsServer(wss, {
     createPersisterForPath: (pathId) => {
       const shared = SHARED_PATH.exec(pathId);
-      if (shared) return createSqliteNodePersister(createMergeableStore(), db, sharedTableFor(shared[1]));
+      if (shared) {
+        const store = createMergeableStore();
+        sharedStores.set(shared[1], store);
+        return createSqliteNodePersister(store, db, sharedTableFor(shared[1]));
+      }
       const match = PATH.exec(pathId);
       if (!match) return undefined;
       return createSqliteNodePersister(createMergeableStore(), db, tableFor(match[1], match[2]));
@@ -79,7 +91,28 @@ export function createSync({ db, userIdFor, sharesList, log = console.log }: Opt
       if (shared ? !sharesList(userId, shared[1]) : userId !== match![1]) return undefined;
       return { context: { userId } };
     },
+    // Every write is allowed (authorize already checked the path); this only watches shared
+    // tasks for notifications.
+    canWriteCell: (pathId, tableId, rowId, _cellId, _cell, context) => {
+      if (tableId !== 'tasks' || !onSharedTaskWrite || typeof context?.userId !== 'string') return true;
+      const listId = SHARED_PATH.exec(pathId)?.[1];
+      const store = listId ? sharedStores.get(listId) : undefined;
+      if (listId && store) {
+        try {
+          onSharedTaskWrite(listId, context.userId, rowId, store);
+        } catch (e) {
+          log(`[sync] ${e instanceof Error ? e.message : String(e)}`);
+        }
+      }
+      return true;
+    },
     onIgnoredError: (e) => log(`[sync] ${e instanceof Error ? e.message : String(e)}`),
+  });
+
+  // Forget a shared list's store once the server lets go of its path.
+  server.addPathIdsListener((_server, pathId, addedOrRemoved) => {
+    const listId = SHARED_PATH.exec(pathId)?.[1];
+    if (listId && addedOrRemoved === -1) sharedStores.delete(listId);
   });
 
   /** Waits for the server to let go of a path, so nothing saves it again after it's deleted. */

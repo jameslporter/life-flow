@@ -16,6 +16,19 @@ import { CLOSE_ACCOUNT_DELETED, CLOSE_SHARE_ENDED } from '../src/sync.ts';
 const dataDir = mkdtempSync(join(tmpdir(), 'life-flow-test-'));
 const sent: SignInMail[] = [];
 const mailer = { sendSignInLink: async (mail: SignInMail) => void sent.push(mail) };
+/** Push notifications "sent" to Expo, and which tokens Expo should call unregistered. */
+const pushes: { to: string; title: string; body: string; data: Record<string, string> }[] = [];
+const goneTokens = new Set<string>();
+const pushTransport = {
+  send: async (messages: { to: string; title: string; body: string; data: Record<string, string> }[]) =>
+    messages.map((m) => {
+      pushes.push(m);
+      return goneTokens.has(m.to)
+        ? { status: 'error' as const, details: { error: 'DeviceNotRegistered' } }
+        : { status: 'ok' as const, id: `ticket-${pushes.length}` };
+    }),
+  receipts: async () => ({}),
+};
 const config = readConfig({
   PUBLIC_URL: 'http://127.0.0.1',
   PORT: '0',
@@ -31,7 +44,7 @@ let base = '';
 const quiet = () => {};
 
 async function start() {
-  server = await startServer(config, { mailer, log: quiet });
+  server = await startServer(config, { mailer, pushTransport, notifyDelayMs: 100, log: quiet });
   base = `http://127.0.0.1:${server.port}`;
 }
 
@@ -357,4 +370,96 @@ test('deleting an account ends its sharing and deletes the shared list', async (
   const left = (await sharingCall(gus.cookie)).body;
   assert.equal(left.partner, null);
   assert.equal(left.listId, null);
+});
+
+async function pushCall(cookie: string | undefined, action: string, body: object, headers: Record<string, string> = {}) {
+  const res = await fetch(`${base}/api/push/${action}`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', ...(cookie ? { cookie } : {}), ...headers },
+    body: JSON.stringify(body),
+  });
+  return { status: res.status, body: await res.json() };
+}
+
+const pushesTo = (token: string) => pushes.filter((p) => p.to === token);
+
+test('a phone registers for push, and only with its own session', async () => {
+  const hal = await signIn('hal@example.com');
+  const token = 'ExponentPushToken[hal-phone-1]';
+  assert.equal((await pushCall(undefined, 'register', { token, platform: 'ios' })).status, 401);
+  assert.equal((await pushCall(hal.cookie, 'register', { token: 'not a token' })).status, 400);
+  assert.equal((await pushCall(hal.cookie, 'register', { token }, { origin: 'https://evil.example' })).status, 403);
+  assert.equal((await pushCall(hal.cookie, 'register', { token, platform: 'ios' })).status, 200);
+  assert.deepEqual(server.push.tokensOf(hal.userId), [token]);
+  assert.equal((await pushCall(hal.cookie, 'unregister', { token })).status, 200);
+  assert.deepEqual(server.push.tokensOf(hal.userId), []);
+});
+
+test('an invite and tasks shared or given to someone notify their phones', async () => {
+  const ivy = await signIn('ivy@example.com');
+  const jon = await signIn('jon@example.com');
+  const ivyToken = 'ExponentPushToken[ivy-phone]';
+  const jonToken = 'ExpoPushToken[jon-phone]';
+  await pushCall(ivy.cookie, 'register', { token: ivyToken, platform: 'android' });
+  await pushCall(jon.cookie, 'register', { token: jonToken, platform: 'ios' });
+
+  await sharingCall(ivy.cookie, 'invite', { email: 'jon@example.com' });
+  assert.equal(pushesTo(jonToken).length, 1);
+  assert.equal(pushesTo(jonToken)[0].data.kind, 'share-invite');
+  assert.match(pushesTo(jonToken)[0].title, /^ivy wants to share tasks/);
+  // Sending it again straight away doesn't notify twice.
+  await sharingCall(ivy.cookie, 'invite', { email: 'jon@example.com' });
+  assert.equal(pushesTo(jonToken).length, 1);
+
+  const id = (await sharingCall(jon.cookie)).body.received[0].id;
+  const { listId } = (await sharingCall(jon.cookie, 'accept', { id })).body;
+  const ivyPhone = createMergeableStore();
+  const a = await connect(ivyPhone, `sync/shared/${listId}`, ivy.cookie);
+
+  // A task for Jon alone, one for both, and one Ivy keeps: Jon hears about the first two at once.
+  ivyPhone.transaction(() => {
+    ivyPhone.setRow('tasks', 'g1', { title: 'Mow the lawn', assignee: jon.userId });
+    ivyPhone.setRow('tasks', 'g2', { title: 'Plan the trip' });
+    ivyPhone.setRow('tasks', 'g3', { title: 'Call the bank', assignee: ivy.userId });
+  });
+  await wait(500);
+  const jonGot = pushesTo(jonToken).slice(1);
+  assert.equal(jonGot.length, 1);
+  assert.equal(jonGot[0].title, 'ivy shared 2 tasks with you');
+  assert.equal(jonGot[0].body, 'Mow the lawn, Plan the trip');
+  assert.equal(jonGot[0].data.kind, 'shared-tasks');
+  assert.equal(pushesTo(ivyToken).length, 0);
+
+  // Editing a task that's already his, or giving him the shared one, says nothing new.
+  ivyPhone.setCell('tasks', 'g1', 'title', 'Mow the back lawn');
+  ivyPhone.setCell('tasks', 'g2', 'assignee', jon.userId);
+  await wait(500);
+  assert.equal(pushesTo(jonToken).length, 2);
+
+  // Moving Ivy's own task over to him does.
+  ivyPhone.setCell('tasks', 'g3', 'assignee', jon.userId);
+  await wait(500);
+  const moved = pushesTo(jonToken).at(-1)!;
+  assert.equal(moved.title, 'ivy gave you a task');
+  assert.equal(moved.body, 'Call the bank');
+  assert.equal(moved.data.taskId, 'g3');
+
+  // A device Expo calls unregistered is forgotten after the first try.
+  goneTokens.add(jonToken);
+  ivyPhone.setRow('tasks', 'g4', { title: 'Water plants', assignee: jon.userId });
+  await wait(500);
+  assert.deepEqual(server.push.tokensOf(jon.userId), []);
+  a.ws.close();
+});
+
+test('deleting an account forgets its phones', async () => {
+  const kim = await signIn('kim@example.com');
+  await pushCall(kim.cookie, 'register', { token: 'ExponentPushToken[kim-phone]', platform: 'ios' });
+  const res = await fetch(`${base}/api/auth/delete-user`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', origin: config.publicUrl, cookie: kim.cookie },
+    body: JSON.stringify({}),
+  });
+  assert.equal(res.status, 200);
+  assert.deepEqual(server.push.tokensOf(kim.userId), []);
 });

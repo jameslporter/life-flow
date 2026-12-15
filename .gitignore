@@ -55,3 +55,6 @@ server.env
 
 # Home DNS settings for this machine
 deploy/homedns/.env
+
+# Firebase service account keys (uploaded to EAS; never commit)
+*-firebase-adminsdk-*.json

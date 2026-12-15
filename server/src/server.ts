@@ -8,6 +8,8 @@ import { fromNodeHeaders, toNodeHandler } from 'better-auth/node';
 import { createAuth, migrate } from './auth.ts';
 import type { Config } from './config.ts';
 import { createMailer, type Mailer } from './mail.ts';
+import { createNotifications } from './notifications.ts';
+import { createPush, expoTransport, isPushToken, type PushTransport } from './push.ts';
 import { createSharing, SharingError } from './sharing.ts';
 import { createSync } from './sync.ts';
 import { appleAppSiteAssociation, assetLinks } from './well-known.ts';
@@ -42,12 +44,16 @@ function openDatabase(path: string) {
  * - /api/auth/*   Better Auth: magic-link sign-in, sessions, sign-out, account deletion
  * - /api/sign-in-error   where a failed sign-in link reports why, as JSON
  * - /api/sharing   sharing tasks with one other person: invites, accepting, stopping (sharing.ts)
+ * - /api/push   a phone's push token, so it gets notifications (push.ts, notifications.ts)
  * - /sync/<user>/<list>   TinyBase sync over WebSocket, for signed-in users only
  * - /sync/shared/<list>   the list two people share, for those two only
  * - /.well-known/apple-app-site-association and /.well-known/assetlinks.json
  * - /healthz
  */
-export async function startServer(config: Config, options: { mailer?: Mailer; log?: (line: string) => void } = {}) {
+export async function startServer(
+  config: Config,
+  options: { mailer?: Mailer; pushTransport?: PushTransport; notifyDelayMs?: number; log?: (line: string) => void } = {}
+) {
   const log = options.log ?? console.log;
   mkdirSync(config.dataDir, { recursive: true });
   const authDb = openDatabase(join(config.dataDir, 'auth.db'));
@@ -58,14 +64,28 @@ export async function startServer(config: Config, options: { mailer?: Mailer; lo
   const auth = createAuth({ config, db: authDb, mailer, onUserDeleted: (id) => onUserDeleted(id) });
   await migrate(auth);
   const sharing = createSharing(authDb);
+  const push = createPush(authDb, { transport: options.pushTransport ?? expoTransport(config.expoAccessToken), log });
+  const notifications = createNotifications({
+    notify: push.notify,
+    person: sharing.person,
+    partnerOn: sharing.partnerOn,
+    gatherMs: options.notifyDelayMs,
+  });
 
   const userIdFor = async (request: IncomingMessage) => {
     const session = await auth.api.getSession({ headers: fromNodeHeaders(request.headers) });
     return session?.user.id ?? null;
   };
 
-  const sync = createSync({ db: syncDb, log, userIdFor, sharesList: sharing.isMember });
+  const sync = createSync({
+    db: syncDb,
+    log,
+    userIdFor,
+    sharesList: sharing.isMember,
+    onSharedTaskWrite: notifications.sharedTaskWrite,
+  });
   onUserDeleted = async (userId) => {
+    push.removeUser(userId);
     const sharedList = sharing.removeUser(userId);
     if (sharedList) await sync.deleteSharedList(sharedList);
     await sync.deleteUserData(userId);
@@ -73,34 +93,65 @@ export async function startServer(config: Config, options: { mailer?: Mailer; lo
 
   const trustedOrigins = new Set([config.publicUrl, ...config.trustedOrigins]);
 
-  /** /api/sharing: what the signed-in person's sharing looks like, and changes to it. */
-  async function handleSharing(req: IncomingMessage, res: ServerResponse, path: string) {
+  const text = (v: unknown) => (typeof v === 'string' ? v : '');
+
+  /**
+   * The app's own API calls: checks the session and, for a change, that it comes from the
+   * app. Answers the request itself and returns null when it shouldn't go on.
+   */
+  async function appRequest(req: IncomingMessage, res: ServerResponse) {
     const reply = (status: number, body: unknown) => {
       res.writeHead(status, { 'content-type': 'application/json', 'cache-control': 'no-store' });
       res.end(json(body));
     };
     const userId = await userIdFor(req).catch(() => null);
-    if (!userId) return reply(401, { code: 'UNAUTHORIZED' });
-    if (path === '/api/sharing' && req.method === 'GET') return reply(200, sharing.status(userId));
-    if (req.method !== 'POST') return reply(404, { code: 'NOT_FOUND' });
+    if (!userId) return void reply(401, { code: 'UNAUTHORIZED' });
+    if (req.method === 'GET') return { userId, reply, body: {} as Record<string, unknown> };
+    if (req.method !== 'POST') return void reply(404, { code: 'NOT_FOUND' });
     // Browsers send the session cookie with any request, so changes must come from the app
     // itself: a JSON body (which another site can't send without asking first) from no other origin.
     const origin = req.headers.origin;
     if ((origin && !trustedOrigins.has(origin)) || !req.headers['content-type']?.startsWith('application/json')) {
-      return reply(403, { code: 'FORBIDDEN' });
+      return void reply(403, { code: 'FORBIDDEN' });
     }
-    let body: { email?: unknown; id?: unknown };
     try {
-      body = JSON.parse((await readBody(req)) || '{}');
+      const body = JSON.parse((await readBody(req)) || '{}');
+      if (!body || typeof body !== 'object') throw new Error('Not an object');
+      return { userId, reply, body: body as Record<string, unknown> };
     } catch {
-      return reply(400, { code: 'BAD_REQUEST' });
+      return void reply(400, { code: 'BAD_REQUEST' });
     }
-    const text = (v: unknown) => (typeof v === 'string' ? v : '');
+  }
+
+  /** /api/push/register and /api/push/unregister: a phone's Expo push token. */
+  async function handlePush(req: IncomingMessage, res: ServerResponse, path: string) {
+    const request = await appRequest(req, res);
+    if (!request) return;
+    const { userId, reply, body } = request;
+    const token = text(body.token);
+    if (req.method !== 'POST' || !isPushToken(token)) return reply(req.method === 'POST' ? 400 : 404, { code: 'BAD_REQUEST' });
+    if (path === '/api/push/register') push.register(userId, token, text(body.platform));
+    else if (path === '/api/push/unregister') push.unregister(userId, token);
+    else return reply(404, { code: 'NOT_FOUND' });
+    reply(200, { ok: true });
+  }
+
+  /** /api/sharing: what the signed-in person's sharing looks like, and changes to it. */
+  async function handleSharing(req: IncomingMessage, res: ServerResponse, path: string) {
+    const request = await appRequest(req, res);
+    if (!request) return;
+    const { userId, reply, body } = request;
+    if (req.method === 'GET') {
+      return path === '/api/sharing' ? reply(200, sharing.status(userId)) : reply(404, { code: 'NOT_FOUND' });
+    }
     try {
       switch (path) {
-        case '/api/sharing/invite':
-          sharing.invite(userId, text(body.email));
+        case '/api/sharing/invite': {
+          const email = text(body.email);
+          sharing.invite(userId, email);
+          notifications.shareInvite(userId, sharing.userIdForEmail(email));
           break;
+        }
         case '/api/sharing/cancel':
           sharing.cancel(userId);
           break;
@@ -133,6 +184,13 @@ export async function startServer(config: Config, options: { mailer?: Mailer; lo
     if (path === '/api/sharing' || path.startsWith('/api/sharing/')) {
       return void handleSharing(req, res, path).catch((e) => {
         log(`[sharing] ${e instanceof Error ? e.message : String(e)}`);
+        if (!res.headersSent) res.writeHead(500, { 'content-type': 'application/json' });
+        res.end(json({ code: 'SERVER_ERROR' }));
+      });
+    }
+    if (path.startsWith('/api/push/')) {
+      return void handlePush(req, res, path).catch((e) => {
+        log(`[push] ${e instanceof Error ? e.message : String(e)}`);
         if (!res.headersSent) res.writeHead(500, { 'content-type': 'application/json' });
         res.end(json({ code: 'SERVER_ERROR' }));
       });
@@ -171,6 +229,8 @@ export async function startServer(config: Config, options: { mailer?: Mailer; lo
   log(`[server] MindAll server listening on http://${config.host}:${port} for ${config.publicUrl}`);
 
   async function close() {
+    notifications.close();
+    push.close();
     for (const client of sync.wss.clients) client.terminate();
     await sync.server.destroy();
     await new Promise<void>((resolve) => http.close(() => resolve()));
@@ -178,5 +238,5 @@ export async function startServer(config: Config, options: { mailer?: Mailer; lo
     syncDb.close();
   }
 
-  return { http, port, auth, sync, sharing, close };
+  return { http, port, auth, sync, sharing, push, close };
 }
