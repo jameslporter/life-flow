@@ -1,0 +1,28 @@
+# A small DNS server for your home network, so phones and computers at home reach the
+# apps on this machine directly. Some routers (Google Nest Wifi among them) refuse a
+# connection from inside the home to the home's own public address, which is what
+# app.mindall.app points to. This answers app.mindall.app with this machine's address
+# on the home network instead, and passes every other lookup on to public DNS.
+#
+# Run it from this folder in the MindAll checkout, so a change to Corefile shows up
+# in `git diff` like any other:
+#   cp .env.example .env && nano .env      # this machine's address on the home network
+#   docker compose up -d
+# Then point your router's DNS at that address. See docs/self-hosting.md, step 8.
+name: homedns
+
+services:
+  coredns:
+    image: coredns/coredns:1.15.0
+    restart: unless-stopped
+    command: ["-conf", "/etc/coredns/Corefile"]
+    environment:
+      LAN_IP: ${LAN_IP:?Set LAN_IP in deploy/homedns/.env to this machine's address on the home network}
+    # Only on the home network address: Ubuntu's own resolver already uses 127.0.0.53:53,
+    # and the router forwards no DNS from the internet.
+    ports:
+      - "${LAN_IP}:53:53/udp"
+      - "${LAN_IP}:53:53/tcp"
+    volumes:
+      # The folder, not the single file, so an edited Corefile is seen (see frontdoor).
+      - ./:/etc/coredns:ro

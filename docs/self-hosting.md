@@ -85,6 +85,23 @@ The app stores list the privacy policy at `https://jameslporter.github.io/life-f
 2. Change the privacy policy URL in App Store Connect (the app → App Information) and in Google Play Console (Policy → App content → Privacy policy).
 3. Then turn off GitHub Pages under the repository's Settings → Pages. Until you do, the old address keeps serving the last build that was published there.
 
+## 8. Reach the sites from your home Wi-Fi
+
+Some routers, Google Nest Wifi among them, refuse a connection from inside the home to the home's own public address. Phones and computers on your Wi-Fi then can't open app.mindall.app (Chrome shows `ERR_CONNECTION_REFUSED`, and the app says to check your connection), while everyone outside your home can. If your router has a "NAT loopback" or "NAT reflection" setting, turning it on is enough. Otherwise, run the small DNS server in `deploy/homedns/`, which answers app.mindall.app with the desktop's home network address and sends every other lookup to public DNS:
+
+```bash
+cd deploy/homedns
+cp .env.example .env
+nano .env                    # LAN_IP: the desktop's fixed address from step 2 (`hostname -I` lists it)
+docker compose up -d
+```
+
+Then point the router at it. In the Google Home app: **Wi-Fi** → **Settings** → **Advanced networking** → **DNS** → **Custom**, and enter the desktop's address. Leave a secondary server empty if the app allows it: a public one there would let some lookups skip the desktop and get the refused address again.
+
+To check, open `https://app.mindall.app/healthz` on your phone on Wi-Fi. If it still fails, turn the phone's Wi-Fi off and on so it asks for DNS again, and check that Android's **Private DNS** setting isn't set to a provider's hostname, which would skip your home DNS.
+
+Every device in your home now looks up addresses through the desktop, so while the desktop is off or asleep, nothing at home can look up any address, not only MindAll's. Switching the router back to automatic DNS undoes it.
+
 ## Adding another app
 
 For each new app on the desktop:
@@ -92,7 +109,7 @@ For each new app on the desktop:
 1. Give it a `compose.yaml` with its own `name:`, `restart: unless-stopped`, no `ports:`, named volumes for its data and an env file next to it that Git ignores.
 2. Put the one container that answers web requests on the external `frontdoor` network, with an alias no other app uses (for example `otherapp-web`). Keep databases and internal services off that network.
 3. Add a site block to `deploy/frontdoor/Caddyfile` in this checkout (the commented example shows the shape), then reload it with `docker compose exec caddy caddy reload --config /etc/caddy/Caddyfile` in `deploy/frontdoor`. The front door's Compose project is named `frontdoor`, so it stays separate from the `mindall` containers, and `update-docker.sh` never restarts it.
-4. Add a DNS record for the app's hostname with your home IP address. Caddy gets its certificate on the first visit.
+4. Add a DNS record for the app's hostname with your home IP address. Caddy gets its certificate on the first visit. If you run the home DNS server from step 8, add the hostname to `deploy/homedns/Corefile` too and run `docker compose restart` in `deploy/homedns`.
 5. Back up its volumes the same way, with one restic repository for the whole desktop.
 
 ## Things to know
