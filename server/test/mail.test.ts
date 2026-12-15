@@ -28,7 +28,7 @@ const env = {
   BETTER_AUTH_SECRET: 'a'.repeat(32),
   MAIL_FROM: 'MindAll <sign-in@mail.example.com>',
 };
-const mail = { to: 'jim@example.com', link: 'https://life-flow.example.com/auth/verify?token=abc', minutes: 10 };
+const mail = { to: 'jim@example.com', link: 'https://life-flow.example.com/auth/verify?token=abc', code: '482913', minutes: 10 };
 
 test('Resend is the default and needs an API key', () => {
   assert.throws(() => readConfig({ ...env }), /RESEND_API_KEY is not set/);
@@ -37,7 +37,7 @@ test('Resend is the default and needs an API key', () => {
   assert.equal(config.mail.transport, 'resend');
 });
 
-test('sign-in emails go to Resend with the link', async () => {
+test('sign-in emails go to Resend with the link and the code', async () => {
   const config = readConfig({ ...env, RESEND_API_KEY: 're_test_123', RESEND_BASE_URL: baseUrl });
   await createMailer(config.mail, () => {}).sendSignInLink(mail);
   const sent = received.at(-1)!;
@@ -48,6 +48,8 @@ test('sign-in emails go to Resend with the link', async () => {
   assert.equal(sent.body.subject, 'Your MindAll sign-in link');
   assert.match(String(sent.body.text), /token=abc/);
   assert.match(String(sent.body.html), /token=abc/);
+  assert.match(String(sent.body.text), /482913/);
+  assert.match(String(sent.body.html), /482913/);
 });
 
 test('a refused email throws and logs the reason, not the link', async () => {
@@ -57,4 +59,5 @@ test('a refused email throws and logs the reason, not the link', async () => {
   await assert.rejects(createMailer(config.mail, (l) => lines.push(l)).sendSignInLink(mail), /could not be sent/);
   assert.match(lines.join('\n'), /domain is not verified/);
   assert.doesNotMatch(lines.join('\n'), /token=abc/);
+  assert.doesNotMatch(lines.join('\n'), /482913/);
 });

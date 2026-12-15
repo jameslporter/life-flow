@@ -17,7 +17,8 @@ import * as firstSignIn from './firstSignIn';
 import { DEFAULT_SETTINGS, loadSettings, markLegacyImported, saveSettings, Settings } from './persist';
 import { startServerSync, type SyncStatus } from './serverSync';
 import { syncAvailable } from './serverUrl';
-import { verifySignInLink } from './verifyLink';
+import { signInWithCode } from './signInCode';
+import { type LinkResult, verifySignInLink } from './verifyLink';
 import { GROUPS, type Group, type Task } from './types';
 
 export type { Account } from './account';
@@ -65,6 +66,8 @@ type Store = {
    * with tasks of its own, this stops at pendingSignIn until finishFirstSignIn is called.
    */
   finishSignIn: (token: string) => Promise<Account>;
+  /** The same, with the code from the sign-in email, for when its link opened in a browser. */
+  finishSignInWithCode: (email: string, code: string) => Promise<Account>;
   /**
    * A first sign-in waiting for the person to choose which of the device's tasks go into the
    * account (the auth/choose-tasks screen). The device keeps its own list until then.
@@ -97,6 +100,12 @@ function errorMessage(error: AuthError, fallback: string) {
   switch (error?.code) {
     case 'INVALID_TOKEN':
       return 'This sign-in link has expired or was already used. Ask for a new one.';
+    case 'INVALID_OTP':
+      return 'That code isn’t right, or it was already used. Check it and try again.';
+    case 'OTP_EXPIRED':
+      return 'That code has expired. Ask for a new email.';
+    case 'TOO_MANY_ATTEMPTS':
+      return 'Too many wrong codes. Ask for a new email.';
     case 'SESSION_EXPIRED':
       return 'For your safety, deleting your account needs a sign-in from the last day.';
   }
@@ -265,8 +274,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     if (error) throw new AccountError(errorMessage(error, 'The sign-in email couldn’t be sent. Try again.'), error.code);
   }, []);
 
-  const finishSignIn = useCallback<Store['finishSignIn']>(async (token) => {
-    const result = await verifySignInLink(getAuthClient(), token);
+  /** Moves this device into the account that just signed in, the same for a link or a code. */
+  const enterSignedIn = useCallback(async (result: LinkResult) => {
     if ('error' in result) {
       const { error } = result;
       throw new AccountError(errorMessage(error, 'Signing in didn’t work. Ask for a new link.'), error.code);
@@ -289,6 +298,16 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     await enterAccount(next, []);
     return next;
   }, [enterAccount]);
+
+  const finishSignIn = useCallback<Store['finishSignIn']>(
+    async (token) => enterSignedIn(await verifySignInLink(getAuthClient(), token)),
+    [enterSignedIn]
+  );
+
+  const finishSignInWithCode = useCallback<Store['finishSignInWithCode']>(
+    async (email, code) => enterSignedIn(await signInWithCode(getAuthClient(), email, code)),
+    [enterSignedIn]
+  );
 
   const finishFirstSignIn = useCallback<Store['finishFirstSignIn']>(
     async (taskIds) => {
@@ -349,6 +368,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       syncStatus,
       requestSignInLink,
       finishSignIn,
+      finishSignInWithCode,
       pendingSignIn,
       finishFirstSignIn,
       signOut,
@@ -373,6 +393,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       syncStatus,
       requestSignInLink,
       finishSignIn,
+      finishSignInWithCode,
       pendingSignIn,
       finishFirstSignIn,
       signOut,

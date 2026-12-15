@@ -1,4 +1,4 @@
-import { magicLinkClient } from 'better-auth/client/plugins';
+import { emailOTPClient, magicLinkClient } from 'better-auth/client/plugins';
 import { createAuthClient } from 'better-auth/react';
 
 import { getServerUrl } from './serverUrl';
@@ -6,7 +6,7 @@ import { getServerUrl } from './serverUrl';
 function create() {
   // Web: same address as the page, so the browser keeps the session cookie and sends it
   // with the sync connection too.
-  return createAuthClient({ baseURL: getServerUrl() ?? undefined, plugins: [magicLinkClient()] });
+  return createAuthClient({ baseURL: getServerUrl() ?? undefined, plugins: [magicLinkClient(), emailOTPClient()] });
 }
 
 let client: ReturnType<typeof create> | null = null;
