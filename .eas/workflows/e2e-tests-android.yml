@@ -49,8 +49,8 @@ jobs:
       # Each job has an EXPO_TOKEN already, which @e2e-dev/eas uses to start and stop the session.
       - name: Run e2e
         run: |
-          BUILD_ID="${{ needs.get_android_build.outputs.build_id }}"
-          if [ -z "$BUILD_ID" ]; then BUILD_ID="${{ after.build_android.outputs.build_id }}"; fi
+          # A missing output reads as "undefined" inside a script, so pick the id in the expression.
+          BUILD_ID="${{ needs.get_android_build.outputs.build_id || after.build_android.outputs.build_id }}"
           echo "Testing build $BUILD_ID"
           E2E_ANDROID_BUILD_ID="$BUILD_ID" npx e2e run --config e2e.eas.config.ts --target android
 
