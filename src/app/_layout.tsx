@@ -37,6 +37,7 @@ function RootLayout() {
         <Stack.Screen name="privacy" options={{ title: 'Privacy policy' }} />
         <Stack.Screen name="account" options={{ title: 'Account and sync' }} />
         <Stack.Screen name="auth/verify" options={{ title: 'Signing in' }} />
+        <Stack.Screen name="auth/choose-tasks" options={{ title: 'Your tasks' }} />
         <Stack.Screen name="task/[id]" options={{ presentation: 'modal', title: 'Task' }} />
       </Stack>
     </StoreProvider>

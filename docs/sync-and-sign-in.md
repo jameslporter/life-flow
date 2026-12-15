@@ -57,7 +57,7 @@ curl https://app.mindall.app/.well-known/assetlinks.json  # [] until step 5
 
 ## 4. Turn on sign-in and try it on the web
 
-`extra.syncEnabled` is already `true` in `app.json`. Run `./scripts/update-docker.sh` so the web app at `https://app.mindall.app` shows sign-in. Open it, tap **Sign in to sync your tasks across your devices**, enter your email and open the link from the email. The link opens `/auth/verify` on the site, which signs that browser in. The tasks that were already in that browser are added to the account.
+`extra.syncEnabled` is already `true` in `app.json`. Run `./scripts/update-docker.sh` so the web app at `https://app.mindall.app` shows sign-in. Open it, tap **Sign in to sync your tasks across your devices**, enter your email and open the link from the email. The link opens `/auth/verify` on the site, which signs that browser in. If the browser has tasks of its own, it then lists them and you choose which go into the account.
 
 To test on your own machine without sending email, set `MAIL_TRANSPORT=log` and the server prints each link to its log instead.
 
@@ -111,8 +111,10 @@ docker compose start server
 
 - **One list per account** for now. The server keeps it at `/sync/<account id>/personal`, and only that account's session can open it. Shared lists are phase 3.
 - **Edits merge field by field.** If two devices change the same task while one is offline, the later change to each field wins when they reconnect.
-- **First sign-in on a device** adds the tasks made or changed on that device to the account. The starter tasks a new install comes with are left out unless someone edited or checked them off, so they don't come back on every new device. A brand-new account with no tasks at all gets the starters after its first sync, so the list isn't empty.
-- **Signing out** removes the account's tasks from that device and goes back to the device's own list. The tasks stay in the account.
+- **First sign-in on a device** asks before anything from that device goes into the account. Once the link is opened, the app lists the device's tasks (the *Your tasks* screen, `src/app/auth/choose-tasks.tsx`) and the person ticks the ones to add, with their check-offs. Tasks they made, edited or checked off start ticked; the starter tasks a new install comes with start unticked and are marked as examples. Nothing syncs until they choose, and the question comes back if the app is closed first.
+- **Tasks left unticked** aren't added or synced. They stay on that device's own list, out of sight while it's signed in, and come back if it signs out. A device with nothing but untouched starter tasks isn't asked, and its starters stay out of the account.
+- **A brand-new account** with no tasks at all gets the starters after its first sync, so the list isn't empty, when the device that signed in left its starters out.
+- **Signing out** removes the account's tasks from that device and goes back to the device's own list: the tasks it didn't add on first sign-in, or the starter tasks. The tasks stay in the account.
 - **Deleting the account** (Account and sync → Delete account) removes the account, its sessions and its list from the server at once, and signs out the user's other devices. It asks for a sign-in from the last day; otherwise the app offers a fresh link.
 - **Sessions last 90 days** and renew when the app is used.
 - **Offline** the app works as before and syncs when it's back online.
