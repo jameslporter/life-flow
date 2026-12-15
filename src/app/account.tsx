@@ -90,7 +90,7 @@ export default function AccountScreen() {
           onPress={async () => {
             const ok = await confirm(
               'Sign out?',
-              'Your tasks stay in your account. This device stops syncing and goes back to its own starter list.',
+              'Your tasks stay in your account. This device stops syncing and goes back to its own list.',
               'Sign out'
             );
             if (ok) run('signOut', signOut);
@@ -129,7 +129,7 @@ export default function AccountScreen() {
         Sign in to keep your tasks in step on your phone and on the web. There’s no password: we email you a link,
         and opening it signs you in.
       </Text>
-      <Text style={muted}>The tasks already on this device move into your account.</Text>
+      <Text style={muted}>After you sign in, you choose which of the tasks on this device go into your account.</Text>
 
       <TextInput
         value={email}

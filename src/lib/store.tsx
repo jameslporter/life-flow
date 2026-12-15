@@ -1,15 +1,24 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 
-import { type Account, loadAccount, saveAccount, saveStartersHeldBack, takeStartersHeldBack } from './account';
+import {
+  type Account,
+  loadAccount,
+  loadPendingSignIn,
+  saveAccount,
+  savePendingSignIn,
+  saveStartersHeldBack,
+  takeStartersHeldBack,
+} from './account';
 import { onOtherTabAccountChange, tellOtherTabs } from './accountChannel';
 import { getAuthClient } from './authClient';
 import * as data from './data';
 import type { Completions, Db, DoneChange, Scope, TaskInput } from './data';
+import * as firstSignIn from './firstSignIn';
 import { DEFAULT_SETTINGS, loadSettings, markLegacyImported, saveSettings, Settings } from './persist';
 import { startServerSync, type SyncStatus } from './serverSync';
 import { syncAvailable } from './serverUrl';
 import { verifySignInLink } from './verifyLink';
-import type { Group, Task } from './types';
+import { GROUPS, type Group, type Task } from './types';
 
 export type { Account } from './account';
 export type { Settings } from './persist';
@@ -51,10 +60,27 @@ type Store = {
   syncStatus: SyncStatus;
   /** Emails a sign-in link. */
   requestSignInLink: (email: string) => Promise<void>;
-  /** Finishes signing in with the token from an emailed link. */
+  /**
+   * Finishes signing in with the token from an emailed link. On a device's first sign-in
+   * with tasks of its own, this stops at pendingSignIn until finishFirstSignIn is called.
+   */
   finishSignIn: (token: string) => Promise<Account>;
+  /**
+   * A first sign-in waiting for the person to choose which of the device's tasks go into the
+   * account (the auth/choose-tasks screen). The device keeps its own list until then.
+   */
+  pendingSignIn: { email: string; tasks: DeviceTask[] } | null;
+  /** Finishes a pending first sign-in, adding the chosen tasks to the account. */
+  finishFirstSignIn: (taskIds: string[]) => Promise<void>;
   signOut: () => Promise<void>;
   deleteAccount: () => Promise<void>;
+};
+
+/** A task on a device that's signing in for the first time, as the choose-tasks screen lists it. */
+export type DeviceTask = {
+  task: Task;
+  /** A starter task nobody has edited or checked off. These start unticked. */
+  starter: boolean;
 };
 
 const StoreContext = createContext<Store | null>(null);
@@ -81,6 +107,8 @@ function errorMessage(error: AuthError, fallback: string) {
 export function StoreProvider({ children }: { children: React.ReactNode }) {
   // undefined until the saved account has been read.
   const [account, setAccount] = useState<Account | null | undefined>(undefined);
+  // A first sign-in waiting on the choice of tasks (see pendingSignIn).
+  const [pending, setPending] = useState<Account | null>(null);
   const [db, setDb] = useState<Db | null>(null);
   const [snap, setSnap] = useState<Snapshot>({ tasks: [], completions: {} });
   const [savedSettings, setSavedSettings] = useState<Partial<Settings> | null>(null);
@@ -91,7 +119,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const scope: Scope | undefined = account === undefined ? undefined : (account?.userId ?? null);
 
   useEffect(() => {
-    Promise.all([loadAccount(), loadSettings()]).then(([a, s]) => {
+    Promise.all([loadAccount(), loadSettings(), loadPendingSignIn()]).then(([a, s, p]) => {
+      setPending(a ? null : p);
       setAccount(a);
       setSavedSettings(s);
     });
@@ -201,6 +230,36 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     setSavedSettings((s) => ({ ...s, ...input }));
   }, []);
 
+  /** Switches this device to the account's copy, adding the chosen tasks if it was signed out. */
+  const enterAccount = useCallback(async (next: Account, taskIds: string[]) => {
+    const current = dbRef.current;
+    setSyncStatus('off');
+    setDb(null);
+    const target = await data.openDb(next.userId);
+    if (current && current.scope === null) {
+      // First sign-in on this device: copy the chosen tasks into the account. Syncing then
+      // merges them with what the account already has. Untouched starter tasks that were
+      // left out come back only if the account turns out to be brand new and empty.
+      const heldBack = firstSignIn.addDeviceTasksToAccount(target.store, current.store, taskIds);
+      await target.persister.save();
+      if (heldBack) await saveStartersHeldBack(next.userId);
+      await markLegacyImported();
+      // Tasks left behind stay on the device's own list and come back if it signs out.
+      // With nothing of the person's left, the signed-out copy goes, as it isn't needed.
+      const keep = firstSignIn.removeAddedTasks(current.store, taskIds);
+      if (keep) await current.persister.save();
+      await data.closeDb(current, { deleteSaved: !keep });
+    } else if (current) {
+      // Switching accounts: the other account's tasks stay on the server, not on this device.
+      await data.closeDb(current, { deleteSaved: true });
+    }
+    await saveAccount(next);
+    await savePendingSignIn(null);
+    setPending(null);
+    setAccount(next);
+    tellOtherTabs();
+  }, []);
+
   const requestSignInLink = useCallback<Store['requestSignInLink']>(async (email) => {
     const { error } = await getAuthClient().signIn.magicLink({ email: email.trim() });
     if (error) throw new AccountError(errorMessage(error, 'The sign-in email couldn’t be sent. Try again.'), error.code);
@@ -220,29 +279,23 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       setAccount(next);
       return next;
     }
-
-    setSyncStatus('off');
-    setDb(null);
-    const target = await data.openDb(next.userId);
-    if (current && current.scope === null) {
-      // First sign-in on this device: bring its own tasks into the account. Syncing then
-      // merges them with what the account already has, keeping the newest edit of everything.
-      // Untouched starter tasks stay behind; a brand-new account gets them after the first sync.
-      const heldBack = data.mergeDeviceIntoAccount(target.store, current.store);
-      await target.persister.save();
-      if (heldBack) await saveStartersHeldBack(next.userId);
-      // The signed-out copy now lives in the account, so it isn't kept twice.
-      await markLegacyImported();
-      await data.closeDb(current, { deleteSaved: true });
-    } else if (current) {
-      // Switching accounts: the other account's tasks stay on the server, not on this device.
-      await data.closeDb(current, { deleteSaved: true });
+    if (current?.scope === null && firstSignIn.shouldAskAboutDeviceTasks(current.store)) {
+      // First sign-in on a device with tasks of its own: ask which go into the account first
+      // (auth/choose-tasks). The device stays on its own list until then.
+      await savePendingSignIn(next);
+      setPending(next);
+      return next;
     }
-    await saveAccount(next);
-    setAccount(next);
-    tellOtherTabs();
+    await enterAccount(next, []);
     return next;
-  }, []);
+  }, [enterAccount]);
+
+  const finishFirstSignIn = useCallback<Store['finishFirstSignIn']>(
+    async (taskIds) => {
+      if (pending) await enterAccount(pending, taskIds);
+    },
+    [pending, enterAccount]
+  );
 
   const signOut = useCallback<Store['signOut']>(async () => {
     await getAuthClient().signOut().catch(() => {});
@@ -255,6 +308,18 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     await getAuthClient().signOut().catch(() => {});
     await leaveAccount();
   }, [leaveAccount]);
+
+  const pendingSignIn = useMemo<Store['pendingSignIn']>(
+    () => {
+      if (!pending || db?.scope !== null) return null;
+      const starters = firstSignIn.untouchedStarterIds(db.store);
+      const tasks = GROUPS.flatMap((g) =>
+        snap.tasks.filter((t) => t.group === g.key).map((task) => ({ task, starter: starters.has(task.id) }))
+      );
+      return { email: pending.email, tasks };
+    },
+    [pending, db, snap]
+  );
 
   const settings = useMemo<Settings>(() => ({ ...DEFAULT_SETTINGS, ...savedSettings }), [savedSettings]);
 
@@ -284,6 +349,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       syncStatus,
       requestSignInLink,
       finishSignIn,
+      pendingSignIn,
+      finishFirstSignIn,
       signOut,
       deleteAccount,
     }),
@@ -306,6 +373,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       syncStatus,
       requestSignInLink,
       finishSignIn,
+      pendingSignIn,
+      finishFirstSignIn,
       signOut,
       deleteAccount,
     ]
