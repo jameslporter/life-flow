@@ -20,6 +20,7 @@ import { startServerSync, type SyncStatus } from './serverSync';
 import { syncAvailable } from './serverUrl';
 import * as shared from './sharedLists';
 import { type Who } from './sharedLists';
+import { forgetPushToken, unregisterFromPush } from './push';
 import { loadSharing, type Person, saveSharing, SharingError, sharingApi, type SharingStatus } from './sharing';
 import { signInWithCode } from './signInCode';
 import { type LinkResult, verifySignInLink } from './verifyLink';
@@ -338,6 +339,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         setSyncStatus(status);
         // Deleted from another device: nothing is left to sync, so this one signs out too.
         if (status === 'deleted') {
+          forgetPushToken();
           getAuthClient().signOut().catch(() => {});
           leaveAccount();
         }
@@ -549,6 +551,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   );
 
   const signOut = useCallback<Store['signOut']>(async () => {
+    // While the session still works, so the server lets this phone's token go.
+    await unregisterFromPush();
     await getAuthClient().signOut().catch(() => {});
     await leaveAccount();
   }, [leaveAccount]);
@@ -556,6 +560,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const deleteAccount = useCallback<Store['deleteAccount']>(async () => {
     const { error } = await getAuthClient().deleteUser();
     if (error) throw new AccountError(errorMessage(error, 'Your account couldn’t be deleted. Try again.'), error.code);
+    await forgetPushToken();
     await getAuthClient().signOut().catch(() => {});
     await leaveAccount();
   }, [leaveAccount]);

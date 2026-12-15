@@ -5,6 +5,7 @@ import { GestureHandlerRootView } from 'react-native-gesture-handler';
 
 import { GlanceSync } from '@/components/GlanceSync';
 import { HeaderLink } from '@/components/HeaderButton';
+import { PushSync } from '@/components/PushSync';
 import { StoreProvider } from '@/lib/store';
 import { useTheme } from '@/lib/theme';
 
@@ -18,6 +19,7 @@ function RootLayout() {
     <GestureHandlerRootView style={{ flex: 1 }}>
     <StoreProvider>
       <GlanceSync />
+      <PushSync />
       <StatusBar style="auto" />
       <Stack
         screenOptions={({ navigation, route }) => ({

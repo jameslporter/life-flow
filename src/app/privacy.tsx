@@ -2,7 +2,7 @@ import { Button, FieldGroup, Host, Text } from '@expo/ui';
 import { Linking } from 'react-native';
 
 // Update this when the version with accounts and sync goes live.
-const EFFECTIVE_DATE = 'December 11, 2026';
+const EFFECTIVE_DATE = 'December 15, 2026';
 const CONTACT_URL = 'https://github.com/jameslporter/life-flow/issues';
 
 /**
@@ -56,7 +56,7 @@ const SECTIONS: { title: string; body: string[] }[] = [
   {
     title: 'Permissions',
     body: [
-      'Notifications: when you first open the app, MindAll asks to send notifications for the morning reminder, which is on by default. Reminders are scheduled on your device as local notifications; nothing is sent through a push server. On Android the same permission is used to pin the current part of your day’s tasks to your notifications so you can check them off there.',
+      'Notifications: when you first open the app, MindAll asks to send notifications for the morning reminder, which is on by default. Reminders are scheduled on your device as local notifications and aren’t sent through a push server. If you sign in, the app also gives our server a push token for your phone so we can tell you when someone invites you to share tasks, or when the person you share with shares a task with you or gives you one. Those notifications, which include the inviter’s name and the task’s title, are delivered through Expo’s push service and then Apple or Google. Signing out or deleting your account removes your phone’s token from our server. On Android the same permission is used to pin the current part of your day’s tasks to your notifications so you can check them off there.',
       'Live Activity (iPhone): when it is on (the default), your tasks for the current part of the day appear on the Lock Screen and in the Dynamic Island. This is shown by your device and is not sent anywhere.',
       'Home screen widget: the widget shows your tasks for the current part of the day. To do this the app shares your task list with its own widget through storage on your device.',
       'Background refresh: the app may run briefly in the background so the widget and reminders stay up to date. This happens on your device; the only data it may send is the anonymous diagnostics described above.',
@@ -66,7 +66,7 @@ const SECTIONS: { title: string; body: string[] }[] = [
   {
     title: 'Sharing and selling',
     body: [
-      'We don’t sell your data or share it for advertising. The only other companies involved are Resend, which delivers the sign-in emails, and Expo, which processes the anonymous diagnostics for us as a service provider, as described above.',
+      'We don’t sell your data or share it for advertising. The only other companies involved are Resend, which delivers the sign-in emails, and Expo, which processes the anonymous diagnostics and delivers push notifications (through Apple and Google) for us as a service provider, as described above.',
     ],
   },
   {

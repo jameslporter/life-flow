@@ -21,6 +21,8 @@ export type Config = {
   appScheme: string;
   apple: { teamId: string; bundleId: string };
   android: { packageName: string; certSha256: string[] };
+  /** For Expo's push service. Needed only if push security is turned on for the project on expo.dev. */
+  expoAccessToken: string;
 };
 
 export type MailConfig =
@@ -88,5 +90,6 @@ export function readConfig(env: NodeJS.ProcessEnv = process.env): Config {
       packageName: env.ANDROID_PACKAGE?.trim() || 'com.hackerswagger.lifeflow',
       certSha256: list(env.ANDROID_CERT_SHA256),
     },
+    expoAccessToken: env.EXPO_ACCESS_TOKEN?.trim() ?? '',
   };
 }

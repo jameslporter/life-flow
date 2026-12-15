@@ -130,8 +130,33 @@ docker compose start server
 
 Two people link their accounts from Account and sync → *Shared tasks*:
 
-- **Inviting.** One person types the other's email address. No email goes out: the other person sees the invite at the top of Today and in Account and sync the next time they open the app signed in with that address, and accepts or declines it there. An invite lasts 14 days, and each account can have one invite out at a time.
+- **Inviting.** One person types the other's email address. No email goes out. If that address already has a MindAll account, its phones get a push notification (see below); either way the other person sees the invite at the top of Today and in Account and sync the next time they open the app signed in with that address, and accepts or declines it there. An invite lasts 14 days, and each account can have one invite out at a time.
 - **One partner per account.** Accepting creates a shared list for the two of them. Someone already sharing has to stop before they can share with someone else.
 - **Who does it.** While sharing, each task has a *Who does it* choice: *Me* (the default), *Both of us* or the other person. *Me* tasks stay in the Personal list and the other person never sees them. *Both of us* and the other person's tasks move into the shared list. A *Both of us* task shows on both people's Today, and either one can check it off; Today says who did. A task for the other person shows only on their Today, and on All tasks for whoever set it.
 - **Stopping.** Either person can stop sharing, and deleting either account stops it too. Each person keeps the shared tasks that were theirs or both people's, with their check-offs, in their Personal list; the other person's tasks go with them. The server then deletes the shared list.
 - **The server** keeps who shares with whom in two tables in `auth.db` (`share_member`, `share_invite`), which it creates on start, and serves `/api/sharing`. An app pointed at an older server that has no `/api/sharing` hides the *Shared tasks* section.
+
+## Push notifications
+
+Signed-in phones get push notifications from the server, sent through Expo's push service, which passes them to Apple (APNs) and Google (FCM). The server sends:
+
+- **An invite to share tasks**, to the invited address's account if it has one. Sending the same invite again within an hour doesn't notify twice.
+- **Tasks shared with you or given to you**: when the person you share with adds a *Both of us* task or one for you, or moves one of theirs over to you. Changes made together (a few seconds apart) arrive as one notification, like "Ann shared 3 tasks with you". Editing a task that's already yours doesn't notify.
+
+How it fits together:
+
+- **The app** (`src/lib/push.native.ts`, `src/components/PushSync.tsx`) asks for notification permission after sign-in (the OS asks only once), gets the phone's Expo push token and sends it to `POST /api/push/register`. Signing out calls `/api/push/unregister` first. Tapping an invite opens Account and sync; tapping a task notification opens All tasks. The web app gets no push notifications.
+- **The server** keeps tokens in `push_token` in `auth.db` (made on start), and forgets a phone when Expo says it's no longer registered or the account is deleted. `server/src/notifications.ts` decides what each notification says; `server/src/push.ts` delivers them.
+- **Android channels.** Each kind of notification has an Android channel, so people can turn kinds off in Android's settings. Today there's one, *Shared tasks*.
+- **Adding a kind of notification:** add its message to `messages` in `server/src/notifications.ts` and call it where the event happens on the server; in the app, add its `kind` and, if it needs one, a channel in `src/lib/push.native.ts`, and its tap action in `PushSync.tsx`.
+- **`EXPO_ACCESS_TOKEN`** (optional, in `server.env`): only needed if you turn on *enhanced push security* for the project on expo.dev.
+
+### One-time setup of the push credentials
+
+Expo holds the credentials; the server needs none.
+
+1. **Android (Firebase):** in the [Firebase Console](https://console.firebase.google.com), make a project (or use one) and add an Android app with the package `com.hackerswagger.lifeflow`. Download its `google-services.json` into the repo root, and add `"googleServicesFile": "./google-services.json"` under `android` in `app.json`. That file holds only public identifiers, so it can be committed. Then in Firebase *Project settings → Service accounts*, generate a private key, and upload that JSON to Expo: `bunx eas-cli credentials` → Android → production → Google Service Account → *Manage your Google Service Account Key for Push Notifications (FCM V1)* → upload. Don't commit that key file (`.gitignore` covers the usual `*-firebase-adminsdk-*.json` name).
+2. **iPhone (APNs):** run `bunx eas-cli credentials` → iOS → production, and let it set up push notifications and make an Apple Push Notifications key when it asks (it signs in to the Apple Developer account). The app's push entitlement is already in the build through the `expo-notifications` plugin.
+3. **Build:** Android needs a new build for `google-services.json`. Both need a build made after the credentials are in place to get push tokens; until then the app quietly skips registering.
+4. **Try it:** sign in on a phone, then send it a test from [expo.dev/notifications](https://expo.dev/notifications) with the token, or invite that account from another one.
+
