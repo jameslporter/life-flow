@@ -1,9 +1,10 @@
 import { generateKeyBetween, generateNKeysBetween } from 'fractional-indexing';
 import { createMergeableStore, type MergeableStore } from 'tinybase/mergeable-store';
 
+import { STARTER_TASKS } from './firstSignIn';
 import { loadLegacy, markLegacyImported, type LegacyData } from './persist';
 import { createListPersister, deleteListStorage, startTabSync } from './persister';
-import { ALL_WEEK, GROUPS, Group, Schedule, Task, WEEKDAYS } from './types';
+import { GROUPS, Group, Schedule, Task, WEEKDAYS } from './types';
 
 /**
  * Task data lives in TinyBase MergeableStores, one per list, saved to expo-sqlite on the
@@ -117,11 +118,6 @@ export async function closeDb(db: Db, { deleteSaved = false } = {}) {
   await (await db.tabSync)?.destroy();
   await db.persister.destroy();
   if (deleteSaved) await deleteListStorage(key);
-}
-
-/** Copies everything in `from` into `into`, keeping the newest edit of every cell. */
-export function mergeInto(into: MergeableStore, from: MergeableStore) {
-  into.applyMergeableChanges(from.getMergeableContent());
 }
 
 /** A UUIDv7: time ordered, so ids made on different devices never collide and sort by creation. */
@@ -290,55 +286,10 @@ function importLegacy(store: MergeableStore, legacy: LegacyData) {
   }
 }
 
-/** The tasks a new, signed-out device starts with. */
-export const STARTER_TASKS: [title: string, group: Group, days: number[]][] = [
-  ['Drink a glass of water', 'morning', ALL_WEEK],
-  ['Stretch for 5 minutes', 'morning', WEEKDAYS],
-  ['Review the day’s calendar', 'work', WEEKDAYS],
-  ['Pick the top 3 priorities', 'work', WEEKDAYS],
-  ['Plan tomorrow', 'evening', WEEKDAYS],
-  ['Read for 20 minutes', 'evening', ALL_WEEK],
-];
-
 function seed(store: MergeableStore) {
   STARTER_TASKS.forEach(([title, group, days], i) =>
     addTask(store, { title, group, schedule: { kind: 'weekly', days } }, Date.now() + i)
   );
-}
-
-/** A starter task nobody has edited or checked off. */
-function isUntouchedStarter(store: MergeableStore, id: string) {
-  const row = store.getRow('tasks', id);
-  const matches = STARTER_TASKS.some(
-    ([title, group, days]) =>
-      row.title === title &&
-      row.group === group &&
-      row.scheduleKind === 'weekly' &&
-      row.days === [...days].sort().join('')
-  );
-  if (!matches) return false;
-  let checked = false;
-  store.forEachRow('checks', (checkId) => {
-    if (store.getCell('checks', checkId, 'taskId') === id) checked = true;
-  });
-  return !checked;
-}
-
-/**
- * First sign-in on a device: copies its tasks into the account's copy, except the starter
- * tasks nobody has touched, so they don't pile up in the account from every new install.
- * Returns whether any starters were held back; if so, call seedIfEmpty after the first sync.
- */
-export function mergeDeviceIntoAccount(account: MergeableStore, device: MergeableStore): boolean {
-  const starters = readTasks(device)
-    .map((t) => t.id)
-    .filter((id) => isUntouchedStarter(device, id));
-  mergeInto(account, device);
-  if (starters.length === 0) return false;
-  account.transaction(() => {
-    for (const id of starters) account.delRow('tasks', id);
-  });
-  return true;
 }
 
 /**
