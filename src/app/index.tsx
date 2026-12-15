@@ -1,5 +1,5 @@
 import { ObserveInteractiveMarker } from 'expo-observe';
-import { Link, Stack } from 'expo-router';
+import { Link, Redirect, Stack } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
@@ -15,7 +15,7 @@ import { DAY_SHORT, GROUPS } from '@/lib/types';
 
 export default function Today() {
   const theme = useTheme();
-  const { ready, openFailed, tasks, isDone, toggleDone, syncAvailable, account, syncStatus } = useStore();
+  const { ready, openFailed, tasks, isDone, toggleDone, syncAvailable, account, syncStatus, pendingSignIn } = useStore();
   const today = useToday();
   const [selected, setSelected] = useState(today);
   // When the day rolls over, jump back to today so the screen matches the
@@ -35,6 +35,9 @@ export default function Today() {
   );
   const doneCount = dueToday.filter((t) => isDone(t.id, key)).length;
   const isToday = sameDay(selected, today);
+
+  // A first sign-in is waiting on which of this device's tasks go into the account.
+  if (pendingSignIn) return <Redirect href="/auth/choose-tasks" />;
 
   return (
     <>
