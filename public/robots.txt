@@ -1,0 +1,7 @@
+# Asks search engines and other well-behaved crawlers to stay off MindAll's sign-in
+# pages and API. Crawlers that ignore robots.txt aren't stopped by this; the sign-in API
+# has its own rate limit (server/src/auth.ts).
+User-agent: *
+Disallow: /account
+Disallow: /auth/
+Disallow: /api/
